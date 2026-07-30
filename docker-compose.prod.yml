@@ -1,0 +1,100 @@
+# Production — IndHMS.indiansoftwareservices.com
+# Behind shared edge proxy (vetbook_nginx). Do not bind host :80/:443.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: indhms-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: indhms
+      POSTGRES_USER: indhms_user
+      POSTGRES_PASSWORD: indhms_secure_pass_2026
+    expose:
+      - "5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U indhms_user -d indhms"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: indhms-redis
+    restart: unless-stopped
+    expose:
+      - "6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - internal
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: indhms-backend
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PORT=5050
+      - DATABASE_URL=postgres://indhms_user:indhms_secure_pass_2026@db:5432/indhms
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=indhms_super_secret_jwt_key_2026
+      - ABDM_SANDBOX_CLIENT_ID=mock_client_id
+      - ABDM_SANDBOX_CLIENT_SECRET=mock_client_secret
+    expose:
+      - "5050"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5050/api/beds').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks:
+      - internal
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: indhms-frontend
+    restart: unless-stopped
+    expose:
+      - "80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - internal
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  internal:
+    name: indhms_prod
+    driver: bridge

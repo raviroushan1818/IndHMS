@@ -1,0 +1,21 @@
+{
+  "name": "IndHMS — Hospital Management Suite",
+  "short_name": "IndHMS",
+  "description": "Hospital Management Suite by Indian Software Services Pvt. Ltd. — UHID, ABHA, OPD/IPD, clinical, pharmacy, lab, and billing.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

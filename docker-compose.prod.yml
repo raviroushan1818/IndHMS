@@ -1,7 +1,8 @@
 # Production — IndHMS.indiansoftwareservices.com
 # Behind shared edge proxy (vetbook_nginx). Do not bind host :80/:443.
 #
-#   docker compose -f docker-compose.prod.yml up -d --build
+#   cp .env.example .env && fill ALL secrets (no weak defaults)
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
 
 services:
   db:
@@ -9,15 +10,15 @@ services:
     container_name: indhms-db
     restart: unless-stopped
     environment:
-      POSTGRES_DB: indhms
-      POSTGRES_USER: indhms_user
-      POSTGRES_PASSWORD: indhms_secure_pass_2026
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     expose:
       - "5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U indhms_user -d indhms"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -28,12 +29,13 @@ services:
     image: redis:7-alpine
     container_name: indhms-redis
     restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
     expose:
       - "6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -46,14 +48,45 @@ services:
       dockerfile: Dockerfile
     container_name: indhms-backend
     restart: unless-stopped
+    env_file:
+      - .env
     environment:
-      - NODE_ENV=production
-      - PORT=5050
-      - DATABASE_URL=postgres://indhms_user:indhms_secure_pass_2026@db:5432/indhms
-      - REDIS_URL=redis://redis:6379
-      - JWT_SECRET=indhms_super_secret_jwt_key_2026
-      - ABDM_SANDBOX_CLIENT_ID=mock_client_id
-      - ABDM_SANDBOX_CLIENT_SECRET=mock_client_secret
+      NODE_ENV: production
+      PORT: "5050"
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      APP_URL: ${APP_URL}
+      COOKIE_SECURE: "true"
+      MFA_ENFORCE_ADMINS: ${MFA_ENFORCE_ADMINS:-true}
+      SEED_DEMO_USERS: ${SEED_DEMO_USERS:-false}
+      SEED_SUPERADMIN_EMAIL: ${SEED_SUPERADMIN_EMAIL}
+      SEED_SUPERADMIN_PASSWORD: ${SEED_SUPERADMIN_PASSWORD}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      AZURE_AD_TENANT_ID: ${AZURE_AD_TENANT_ID:-common}
+      AZURE_AD_CLIENT_ID: ${AZURE_AD_CLIENT_ID:-}
+      AZURE_AD_CLIENT_SECRET: ${AZURE_AD_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI}
+      UPLOAD_DIR: /var/lib/indhms/uploads
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-}
+      GCS_BUCKET: ${GCS_BUCKET:-}
+      GCS_PROJECT_ID: ${GCS_PROJECT_ID:-}
+      GCS_CREDENTIALS_JSON: ${GCS_CREDENTIALS_JSON:-}
+      GCS_KEY_FILE: ${GCS_KEY_FILE:-}
+      GOOGLE_APPLICATION_CREDENTIALS: ${GOOGLE_APPLICATION_CREDENTIALS:-}
+      UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-10485760}
+      BILLING_API_URL: ${BILLING_API_URL:-https://billing.indiansoftwareservices.com}
+      BILLING_EMBED_URL: ${BILLING_EMBED_URL:-https://billing.indiansoftwareservices.com}
+      BILLING_SSO_SECRET: ${BILLING_SSO_SECRET:-}
+      BILLING_LINK_ENCRYPTION_KEY: ${BILLING_LINK_ENCRYPTION_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-latest}
+    volumes:
+      # Kept for reading legacy local lab attachments; new uploads go to GCS when configured.
+      - lab_uploads:/var/lib/indhms/uploads
     expose:
       - "5050"
     depends_on:
@@ -67,12 +100,12 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:5050/api/beds').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://127.0.0.1:5050/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 40s
+      start_period: 45s
     networks:
       - internal
 
@@ -93,6 +126,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  lab_uploads:
 
 networks:
   internal:

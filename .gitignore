@@ -7,6 +7,10 @@ frontend/node_modules/
 frontend/dist/
 dist/
 
+# Lab / local uploads
+backend/uploads/
+uploads/
+
 # OS specific files
 .DS_Store
 .DS_Store?
@@ -21,7 +25,9 @@ yarn-error.log*
 
 # Local environment configs
 .env
+.credentials.production
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
+.env.production

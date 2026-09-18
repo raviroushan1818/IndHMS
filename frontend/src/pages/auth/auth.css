@@ -1,0 +1,118 @@
+.auth-screen {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 2rem 1rem;
+  /* Auth is always a light surface — isolate from app dark color-scheme */
+  color-scheme: light;
+  color: #12202a;
+  background:
+    radial-gradient(ellipse at 18% 0%, rgba(13, 148, 136, 0.14), transparent 42%),
+    radial-gradient(ellipse at 88% 8%, rgba(15, 28, 36, 0.08), transparent 38%),
+    linear-gradient(165deg, #f6f9fb 0%, #eef3f6 55%, #e6edf1 100%);
+}
+
+.auth-screen input,
+.auth-screen select,
+.auth-screen textarea {
+  color: #12202a;
+  -webkit-text-fill-color: #12202a;
+  caret-color: #12202a;
+  background-color: #ffffff;
+  color-scheme: light;
+}
+
+.auth-panel {
+  width: min(400px, 100%);
+}
+
+.auth-brand {
+  margin-bottom: 1.1rem;
+  display: flex;
+  justify-content: center;
+}
+
+.auth-brand-link {
+  display: inline-flex;
+  text-decoration: none;
+  color: inherit;
+}
+
+.auth-brand-link:hover .brand-logo-text strong {
+  color: #0f766e;
+}
+
+.auth-brand .brand-logo {
+  align-items: center;
+}
+
+.auth-brand .brand-logo-text strong {
+  color: #0f172a;
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+}
+
+.auth-brand .brand-logo-text span {
+  color: #64748b;
+  max-width: 220px;
+  text-transform: none;
+  letter-spacing: 0.01em;
+  font-size: 0.78rem;
+  font-weight: 550;
+}
+
+.auth-brand .brand-logo--md > img {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 28, 36, 0.06);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sso-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.auth-links {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+
+.form-error {
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
+.form-ok {
+  color: var(--success);
+  font-size: 0.9rem;
+}
+
+.mfa-qr {
+  width: 180px;
+  height: 180px;
+  display: block;
+  margin: 0 auto 0.75rem;
+}
+
+.backup-codes {
+  background: #0f1c24;
+  color: #e2e8f0;
+  padding: 0.85rem;
+  border-radius: 8px;
+  overflow: auto;
+}

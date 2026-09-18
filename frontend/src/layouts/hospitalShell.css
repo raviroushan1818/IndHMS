@@ -1,0 +1,461 @@
+.hospital-shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--shell-bg, var(--bg-app));
+  color: var(--text-primary);
+}
+
+.hospital-sidebar {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: var(--shell-sidebar-width, 240px);
+  height: 100vh;
+  flex-shrink: 0;
+  background: var(--shell-sidebar-bg);
+  border-right: 1px solid var(--shell-sidebar-border);
+  transition: width 0.2s ease;
+  overflow: hidden;
+}
+
+.hospital-shell.sidebar-collapsed .hospital-sidebar {
+  width: var(--shell-sidebar-collapsed, 72px);
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 12px 10px;
+  border-bottom: 1px solid var(--shell-sidebar-border);
+  min-height: 56px;
+}
+
+.sidebar-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sidebar-brand .brand-logo-text span,
+.sidebar-brand .sidebar-label {
+  color: var(--shell-hospital);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.sidebar-collapse-btn,
+.sidebar-desktop-toggle,
+.sidebar-mobile-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--shell-control-border);
+  background: var(--shell-control-bg);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.sidebar-collapse-btn:hover,
+.sidebar-desktop-toggle:hover,
+.sidebar-mobile-toggle:hover {
+  background: var(--shell-sidebar-hover);
+}
+
+.sidebar-mobile-toggle {
+  display: none;
+}
+
+.sidebar-nav {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-section-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 4px 10px 8px;
+}
+
+.sidebar-link,
+.sidebar-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--shell-link);
+  font-weight: 600;
+  font-size: 0.85rem;
+  font-family: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sidebar-link:hover,
+.sidebar-action-btn:hover {
+  color: var(--shell-link-active);
+  background: var(--shell-sidebar-hover);
+}
+
+.sidebar-link.active {
+  color: #fff;
+  background: var(--primary);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+}
+
+.sidebar-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.sidebar-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hospital-shell.sidebar-collapsed .sidebar-label,
+.hospital-shell.sidebar-collapsed .sidebar-section-label,
+.hospital-shell.sidebar-collapsed .sidebar-brand .sidebar-label {
+  display: none;
+}
+
+.hospital-shell.sidebar-collapsed .sidebar-header {
+  justify-content: center;
+  flex-direction: column;
+  padding: 14px 8px 10px;
+  gap: 8px;
+}
+
+.hospital-shell.sidebar-collapsed .sidebar-brand {
+  align-items: center;
+}
+
+.hospital-shell.sidebar-collapsed .sidebar-brand .brand-logo-text {
+  display: none;
+}
+
+.hospital-shell.sidebar-collapsed .sidebar-collapse-btn {
+  display: inline-flex;
+}
+
+.hospital-shell.sidebar-collapsed .sidebar-link,
+.hospital-shell.sidebar-collapsed .sidebar-action-btn {
+  justify-content: center;
+  padding: 10px 8px;
+}
+
+.hospital-shell.sidebar-collapsed .sidebar-user {
+  justify-content: center;
+}
+
+.sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 8px 14px;
+  border-top: 1px solid var(--shell-sidebar-border);
+}
+
+.sidebar-footer .tenant-select {
+  width: 100%;
+  margin-bottom: 4px;
+  font-size: 0.75rem;
+}
+
+.hospital-shell.sidebar-collapsed .sidebar-footer .tenant-select {
+  display: none;
+}
+
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+.sidebar-user-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--primary-light);
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.user-pill {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tenant-select {
+  background: var(--shell-control-bg);
+  border: 1px solid var(--shell-control-border);
+  color: var(--text-primary);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.help-tour-btn {
+  background: var(--help-btn-bg);
+  border: 1px solid var(--help-btn-border) !important;
+  color: var(--help-btn-text) !important;
+}
+
+.help-tour-btn:hover {
+  background: var(--help-btn-hover-bg) !important;
+  color: var(--help-btn-hover-text) !important;
+}
+
+.hospital-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.hospital-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--shell-topbar-border, var(--border-color));
+  background: var(--shell-topbar);
+  backdrop-filter: blur(10px);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  min-height: 52px;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-brand .brand-logo-text span {
+  color: var(--shell-hospital);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+
+.top-link {
+  color: var(--shell-link);
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.top-link.active,
+.top-link:hover {
+  color: var(--shell-link-active);
+  background: var(--shell-link-active-bg);
+}
+
+.theme-toggle-btn,
+.signout-btn {
+  background: transparent;
+  border: 1px solid var(--shell-control-border);
+  color: var(--text-primary);
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.85rem;
+  font-family: inherit;
+}
+
+.theme-toggle-btn:hover,
+.signout-btn:hover {
+  background: var(--shell-link-active-bg);
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 72px;
+  justify-content: center;
+}
+
+.hospital-topbar .help-tour-btn {
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.85rem;
+  font-family: inherit;
+}
+
+.hospital-body {
+  padding: 12px 20px 28px;
+  flex: 1;
+}
+
+.admin-embed .hospital-body {
+  color: var(--shell-body-admin-text);
+  background: var(--shell-body-admin-bg);
+  min-height: calc(100vh - 52px);
+  color-scheme: light;
+}
+
+.admin-embed .hospital-body input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='submit']):not([type='button']),
+.admin-embed .hospital-body select,
+.admin-embed .hospital-body textarea {
+  color: #12202a;
+  -webkit-text-fill-color: #12202a;
+  caret-color: #12202a;
+  background-color: #ffffff;
+  color-scheme: light;
+}
+
+.admin-embed .hospital-body input::placeholder,
+.admin-embed .hospital-body textarea::placeholder {
+  color: #64748b;
+  -webkit-text-fill-color: #64748b;
+  opacity: 1;
+}
+
+.admin-embed .hospital-body input:-webkit-autofill,
+.admin-embed .hospital-body input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #12202a;
+  box-shadow: 0 0 0 1000px #ffffff inset;
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .hospital-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    transform: translateX(-105%);
+    width: min(280px, 86vw) !important;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+    transition: transform 0.22s ease;
+  }
+
+  .hospital-shell.sidebar-mobile-open .hospital-sidebar {
+    transform: translateX(0);
+  }
+
+  .hospital-shell.sidebar-collapsed .sidebar-label,
+  .hospital-shell.sidebar-collapsed .sidebar-section-label,
+  .hospital-shell.sidebar-collapsed .sidebar-brand .sidebar-label {
+    display: inline;
+  }
+
+  .hospital-shell.sidebar-collapsed .sidebar-link,
+  .hospital-shell.sidebar-collapsed .sidebar-action-btn {
+    justify-content: flex-start;
+    padding: 9px 10px;
+  }
+
+  .hospital-shell.sidebar-collapsed .sidebar-collapse-btn {
+    display: none;
+  }
+
+  .hospital-shell.sidebar-collapsed .sidebar-footer .tenant-select {
+    display: block;
+  }
+
+  .sidebar-desktop-toggle {
+    display: none;
+  }
+
+  .sidebar-mobile-toggle {
+    display: inline-flex;
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    border: none;
+    background: rgba(15, 23, 42, 0.45);
+    cursor: pointer;
+  }
+
+  .topbar-brand .brand-logo-text span {
+    display: none;
+  }
+
+  .topbar-right {
+    gap: 6px;
+  }
+
+  .topbar-right .user-pill {
+    display: none;
+  }
+}

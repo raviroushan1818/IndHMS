@@ -1,0 +1,153 @@
+.patient-arrival-modal {
+  width: min(720px, 100%);
+  max-height: min(92vh, 900px);
+}
+
+.arrival-stepper {
+  display: flex;
+  gap: 4px;
+  padding: 0 18px 8px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.arrival-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.arrival-step.active {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.arrival-step.done {
+  color: var(--success, #0a7a4a);
+}
+
+.arrival-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  background: var(--surface-soft-2, #f1f5f9);
+  color: inherit;
+}
+
+.arrival-step.active .arrival-step-num {
+  background: var(--primary);
+  color: #fff;
+}
+
+.arrival-section h4 {
+  margin: 0 0 4px;
+}
+
+.field-error {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--danger, #b42318);
+}
+
+.form-input.invalid,
+.form-select.invalid {
+  border-color: var(--danger, #b42318);
+}
+
+.arrival-bill-card {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-soft-2, #f8fafc);
+  margin: 12px 0;
+}
+
+.arrival-bill-label {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.arrival-bill-lines {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.arrival-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.arrival-skip-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-color);
+  background: var(--surface, #fff);
+}
+
+.arrival-status-ok {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+  color: var(--success, #0a7a4a);
+  font-weight: 600;
+}
+
+.arrival-vitals-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.arrival-summary {
+  margin: 12px 0 0;
+  display: grid;
+  gap: 10px;
+}
+
+.arrival-summary > div {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.arrival-summary dt {
+  margin: 0;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.arrival-summary dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .arrival-bill-card,
+  .arrival-vitals-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}

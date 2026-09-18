@@ -1,0 +1,44 @@
+/* IndHMS design tokens — clinical slate + teal */
+:root {
+  --bg: #eef2f5;
+  --bg-elevated: #ffffff;
+  --bg-sidebar: #0f1c24;
+  --bg-sidebar-hover: #1a2d38;
+  --text: #12202a;
+  --text-muted: #5b6b76;
+  --text-on-dark: #e8eef2;
+  --accent: #0d9488;
+  --accent-hover: #0f766e;
+  --accent-soft: #ccfbf1;
+  --danger: #c2410c;
+  --warning: #b45309;
+  --success: #047857;
+  --border: #d5dee5;
+  --shadow: 0 1px 2px rgba(15, 28, 36, 0.06), 0 8px 24px rgba(15, 28, 36, 0.06);
+  --radius: 10px;
+  --font-sans: "Source Sans 3", "IBM Plex Sans", system-ui, sans-serif;
+  --font-display: "IBM Plex Sans", "Source Sans 3", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  font-family: var(--font-sans);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-decoration: none; }
+button, input, select, textarea { font: inherit; }
+
+/* Baseline form contrast — prevents Windows/Edge invisible typed text under color-scheme: dark */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='submit']):not([type='button']),
+select,
+textarea {
+  color: inherit;
+  caret-color: currentColor;
+}
+input::placeholder,
+textarea::placeholder {
+  opacity: 1;
+}

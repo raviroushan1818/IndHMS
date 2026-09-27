@@ -456,52 +456,64 @@ function renderPatientBox(doc, ctx, section, data) {
   const { rx } = data;
   const age = ageFromDob(rx.date_of_birth);
   const dateStr = new Date(rx.created_at).toLocaleDateString('en-IN', { dateStyle: 'medium' });
-  const boxH = opts.showPhotoPlaceholder ? 62 : 52;
-  ensureSpace(doc, ctx, boxH + 10);
-  const y0 = doc.y;
+
+  const abs = ctx.letterheadActive ? ctx.layout.letterhead?.patientBox : null;
+  const left = abs ? abs.x : ctx.left;
+  const width = abs ? abs.width : ctx.width;
+  const boxH = abs ? abs.height : opts.showPhotoPlaceholder ? 62 : 52;
+  if (!abs) ensureSpace(doc, ctx, boxH + 10);
+  const y0 = abs ? abs.y : doc.y;
   const photoW = opts.showPhotoPlaceholder ? 48 : 0;
-  const innerW = ctx.width - photoW - (photoW ? 8 : 0);
-  box(doc, ctx.left, y0, ctx.width, boxH, theme);
+  const innerW = width - photoW - (photoW ? 8 : 0);
+  box(doc, left, y0, width, boxH, theme);
 
   setText(doc, theme, 'label', { bold: true });
-  doc.text(`Name: ${rx.patient_name}`, ctx.left + 6, y0 + 6, { width: innerW * 0.55 });
+  doc.text(`Name: ${rx.patient_name}`, left + 6, y0 + 6, { width: innerW * 0.55 });
   setText(doc, theme, 'small');
   doc.text(
     opts.showOpVisit !== false
       ? `OP / Rx: ${String(rx.id).slice(0, 8).toUpperCase()}    Date: ${dateStr}`
       : `Date: ${dateStr}`,
-    ctx.left + innerW * 0.55,
+    left + innerW * 0.55,
     y0 + 6,
     { width: innerW * 0.45 }
   );
 
   doc.text(
     `Age / Gender: ${age != null ? `${age} Yr` : '—'} / ${rx.gender || '—'}`,
-    ctx.left + 6,
+    left + 6,
     y0 + 22,
     { width: innerW * 0.45 }
   );
   if (opts.showCareOf !== false) {
-    doc.text(`C/o: ${rx.care_of || '_______________'}`, ctx.left + innerW * 0.45, y0 + 22, {
+    doc.text(`C/o: ${rx.care_of || '_______________'}`, left + innerW * 0.45, y0 + 22, {
       width: innerW * 0.55,
     });
   }
 
-  doc.text(`UHID: ${rx.uhid}`, ctx.left + 6, y0 + 36, { width: innerW * 0.4 });
+  doc.text(`UHID: ${rx.uhid}`, left + 6, y0 + 36, { width: innerW * 0.4 });
   if (opts.showAddress !== false) {
     const addr = patientAddress(rx) || '________________________________';
-    doc.text(`Address: ${addr}`, ctx.left + innerW * 0.4, y0 + 36, { width: innerW * 0.6 });
+    doc.text(`Address: ${addr}`, left + innerW * 0.4, y0 + 36, { width: innerW * 0.6 });
   }
 
   if (opts.showPhotoPlaceholder) {
-    box(doc, ctx.left + ctx.width - photoW - 6, y0 + 6, photoW, boxH - 12, theme);
+    box(doc, left + width - photoW - 6, y0 + 6, photoW, boxH - 12, theme);
     setText(doc, theme, 'small');
-    doc.text('Photo', ctx.left + ctx.width - photoW - 6, y0 + boxH / 2 - 4, {
+    doc.text('Photo', left + width - photoW - 6, y0 + boxH / 2 - 4, {
       width: photoW,
       align: 'center',
     });
   }
 
+  if (abs) {
+    // Fixed box carved out of the letterhead — content below resumes
+    // flowing from its bottom edge, extra fields are skipped (no room
+    // was reserved for them in the positioned layout).
+    doc.y = abs.y + abs.height;
+    doc.x = ctx.left;
+    return;
+  }
   doc.y = y0 + boxH + 8;
   doc.x = ctx.left;
   renderExtraFields(doc, ctx, opts.extraFields, data.form?.fields, theme);
@@ -510,7 +522,10 @@ function renderPatientBox(doc, ctx, section, data) {
 function renderVitalsBar(doc, ctx, section, data) {
   const opts = section.options || {};
   const theme = resolveTheme(ctx, section);
-  sectionBar(doc, ctx, section.label || 'Vitals', theme);
+  const abs = ctx.letterheadActive ? ctx.layout.letterhead?.vitalsBar : null;
+  if (!abs) sectionBar(doc, ctx, section.label || 'Vitals', theme);
+  const left = abs ? abs.x : ctx.left;
+  const width = abs ? abs.width : ctx.width;
   const fields = opts.fields || ['weight_kg', 'bp', 'pulse_bpm', 'spo2', 'temp_c'];
   const v = data.vitals || {};
   const values = {
@@ -531,15 +546,24 @@ function renderVitalsBar(doc, ctx, section, data) {
     temp_c: 'Temp',
   };
   const labels = { ...defaultLabels, ...(opts.labels || {}) };
-  const cellW = ctx.width / Math.max(fields.length, 1);
-  const y = doc.y;
+  const cellW = width / Math.max(fields.length, 1);
+  const y = abs ? abs.y : doc.y;
   fields.forEach((f, i) => {
-    const x = ctx.left + i * cellW;
+    const x = left + i * cellW;
     setText(doc, theme, 'label', { bold: true });
     doc.text(labels[f] || f, x + 2, y, { width: cellW - 4 });
     setText(doc, theme, 'body');
     doc.text(values[f] || '____', x + 2, y + 12, { width: cellW - 4 });
   });
+
+  if (abs) {
+    // Fixed box — skip the optional general-exam/extra-fields overflow
+    // below, since no extra room was reserved for it in the positioned
+    // layout, and resume normal flowing content from the box's bottom edge.
+    doc.y = abs.y + abs.height;
+    doc.x = ctx.left;
+    return;
+  }
   doc.y = y + 30;
 
   if (opts.showGeneralExamBlank) {
@@ -993,6 +1017,22 @@ async function renderPdfFromLayout(layout, data) {
     }
   }
 
+  let letterheadBuffer = null;
+  if (layout.letterhead?.enabled && layout.letterhead?.letterheadId) {
+    try {
+      const row = await pool.query(
+        `SELECT image_path FROM prescription_letterheads WHERE id = $1 AND is_active = TRUE`,
+        [layout.letterhead.letterheadId]
+      );
+      if (row.rows.length) {
+        letterheadBuffer = await readStoredFileBuffer(row.rows[0].image_path);
+      }
+    } catch {
+      letterheadBuffer = null;
+    }
+  }
+  const letterheadActive = Boolean(letterheadBuffer);
+
   const diagramBuffers = {};
   for (const section of layout.sections || []) {
     if (section.type !== 'body_diagram' || !section.enabled) continue;
@@ -1013,13 +1053,22 @@ async function renderPdfFromLayout(layout, data) {
     layout,
     logoBuffer,
     diagramBuffers,
+    letterheadActive,
   };
+
+  if (letterheadActive) {
+    // Full-bleed background first — everything else draws on top of it.
+    doc.image(letterheadBuffer, 0, 0, { width: doc.page.width, height: doc.page.height });
+  }
 
   doc.x = ctx.left;
   doc.y = margins.top;
 
   for (const section of layout.sections) {
     if (!section.enabled) continue;
+    // The letterhead paper already carries the hospital header — printing
+    // our own header block on top of it would collide visually.
+    if (letterheadActive && section.type === 'header') continue;
     const fn = RENDERERS[section.type];
     if (!fn) continue;
     ensureSpace(doc, ctx, 40);

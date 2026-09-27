@@ -66,6 +66,18 @@ async function ensureDefaultTemplates(tenantId, userId = null) {
   );
 }
 
+/** Strip a letterhead reference from a layout if it doesn't belong to this
+ *  tenant (deleted, foreign, or never existed) — fail closed, not loud. */
+async function sanitizeLetterheadRef(tenantId, layout) {
+  if (!layout?.letterhead?.enabled || !layout.letterhead.letterheadId) return layout;
+  const row = await pool.query(
+    `SELECT id FROM prescription_letterheads WHERE id = $1 AND tenant_id = $2 AND is_active = TRUE`,
+    [layout.letterhead.letterheadId, tenantId]
+  );
+  if (row.rows.length) return layout;
+  return { ...layout, letterhead: { enabled: false, letterheadId: null, patientBox: null, vitalsBar: null } };
+}
+
 function publicTemplate(row) {
   return {
     id: row.id,
@@ -299,6 +311,7 @@ router.post(
     }
     const v = validateLayout(layout || defaultGopalLayout());
     if (!v.ok) return res.status(400).json({ error: v.error });
+    v.layout = await sanitizeLetterheadRef(req.tenantId, v.layout);
 
     const client = await pool.connect();
     try {
@@ -357,7 +370,7 @@ router.put(
     if (layout !== undefined) {
       const v = validateLayout(layout);
       if (!v.ok) return res.status(400).json({ error: v.error });
-      nextLayout = v.layout;
+      nextLayout = await sanitizeLetterheadRef(req.tenantId, v.layout);
     }
 
     const client = await pool.connect();

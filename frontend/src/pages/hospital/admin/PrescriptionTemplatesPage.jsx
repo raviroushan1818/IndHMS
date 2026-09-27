@@ -1,8 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Rnd } from 'react-rnd';
 import { api, fetchPdfBlob, getAccessToken, getTenantId } from '../../../api/client';
 import { PageHeader, Card, Button, Input, Badge, Toast } from '../../../components/ui';
 import { useNotify } from '../../../components/notify/NotifyContext';
 import './prescriptionTemplates.css';
+
+// Must match the fixed `size: 'A4'` PDFKit uses in prescriptionPdf.js.
+const PAGE_WIDTH_PT = 595.28;
+const PAGE_HEIGHT_PT = 841.89;
+const LETTERHEAD_PREVIEW_WIDTH = 480;
+
+const DEFAULT_PATIENT_BOX = { x: 36, y: 170, width: 523, height: 52 };
+const DEFAULT_VITALS_BAR = { x: 36, y: 230, width: 523, height: 30 };
 
 const SECTION_META = {
   header: 'Hospital header & doctor block',
@@ -346,6 +355,13 @@ function newCustomFieldsSection() {
   };
 }
 
+/** Backfills `layout.letterhead` for templates saved before this feature
+ *  existed, so the UI never has to null-check it everywhere. */
+function withLetterheadDefaults(layout) {
+  if (layout?.letterhead) return layout;
+  return { ...layout, letterhead: { enabled: false, letterheadId: null, patientBox: null, vitalsBar: null } };
+}
+
 function diagramAssetUrl(storedPath) {
   if (!storedPath) return '';
   return `/api/prescription-templates/assets?path=${encodeURIComponent(storedPath)}`;
@@ -493,17 +509,103 @@ function StringListEditor({ items, onChange, placeholder = 'Item' }) {
   );
 }
 
-async function loadAuthImageUrl(storedPath) {
-  if (!storedPath) return '';
+const LETTERHEAD_BOX_SPECS = [
+  { key: 'patientBox', label: 'Patient details', color: '#2563eb', fallback: DEFAULT_PATIENT_BOX },
+  { key: 'vitalsBar', label: 'Vitals', color: '#0f9d58', fallback: DEFAULT_VITALS_BAR },
+];
+
+/**
+ * Drag-and-resize editor for where the patient-details box and vitals bar
+ * land on top of an uploaded letterhead background. Works entirely in
+ * on-screen pixels and converts to/from PDF points (the units stored in
+ * layout.letterhead) via a single width-based scale factor.
+ */
+function LetterheadPositionEditor({ bgUrl, letterhead, onChange }) {
+  const scale = LETTERHEAD_PREVIEW_WIDTH / PAGE_WIDTH_PT;
+  const previewHeight = PAGE_HEIGHT_PT * scale;
+
+  return (
+    <div
+      style={{
+        position: 'relative',
+        width: LETTERHEAD_PREVIEW_WIDTH,
+        height: previewHeight,
+        maxWidth: '100%',
+        border: '1px solid var(--border, #d0d7de)',
+        borderRadius: 6,
+        overflow: 'hidden',
+        background: bgUrl ? `url(${bgUrl})` : '#f6f7f9',
+        backgroundSize: '100% 100%',
+        backgroundRepeat: 'no-repeat',
+      }}
+    >
+      {!bgUrl && (
+        <div className="muted" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem' }}>
+          Loading letterhead preview…
+        </div>
+      )}
+      {LETTERHEAD_BOX_SPECS.map(({ key, label, color, fallback }) => {
+        const box = letterhead[key] || fallback;
+        return (
+          <Rnd
+            key={key}
+            bounds="parent"
+            size={{ width: box.width * scale, height: box.height * scale }}
+            position={{ x: box.x * scale, y: box.y * scale }}
+            onDragStop={(evt, d) => {
+              onChange(key, { ...box, x: Math.round(d.x / scale), y: Math.round(d.y / scale) });
+            }}
+            onResizeStop={(evt, dir, ref, delta, pos) => {
+              onChange(key, {
+                x: Math.round(pos.x / scale),
+                y: Math.round(pos.y / scale),
+                width: Math.round(ref.offsetWidth / scale),
+                height: Math.round(ref.offsetHeight / scale),
+              });
+            }}
+            style={{
+              border: `2px dashed ${color}`,
+              background: `${color}22`,
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'flex-start',
+            }}
+          >
+            <span
+              style={{
+                background: color,
+                color: '#fff',
+                fontSize: '0.65rem',
+                padding: '1px 6px',
+                borderRadius: '0 0 4px 0',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {label}
+            </span>
+          </Rnd>
+        );
+      })}
+    </div>
+  );
+}
+
+async function loadAuthUrl(url) {
+  if (!url) return '';
   const headers = {};
   const token = getAccessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   const tenantId = getTenantId();
   if (tenantId) headers['X-Tenant-Id'] = tenantId;
-  const res = await fetch(diagramAssetUrl(storedPath), { headers, credentials: 'include' });
+  const res = await fetch(url, { headers, credentials: 'include' });
   if (!res.ok) return '';
   const blob = await res.blob();
   return URL.createObjectURL(blob);
+}
+
+async function loadAuthImageUrl(storedPath) {
+  if (!storedPath) return '';
+  return loadAuthUrl(diagramAssetUrl(storedPath));
 }
 
 export function PrescriptionTemplatesPage() {
@@ -525,6 +627,9 @@ export function PrescriptionTemplatesPage() {
   const [packPreviewUrl, setPackPreviewUrl] = useState('');
   const [packPreviewBusy, setPackPreviewBusy] = useState(false);
   const [packImportBusy, setPackImportBusy] = useState(false);
+  const [letterheads, setLetterheads] = useState([]);
+  const [letterheadBgUrl, setLetterheadBgUrl] = useState('');
+  const [letterheadUploadBusy, setLetterheadUploadBusy] = useState(false);
 
   const load = useCallback(async () => {
     const rows = await api('/api/prescription-templates?all=1');
@@ -537,6 +642,44 @@ export function PrescriptionTemplatesPage() {
       .then((rows) => setSpecialtyCatalog(Array.isArray(rows) ? rows : []))
       .catch(() => {});
   }, []);
+
+  const loadLetterheads = useCallback(async () => {
+    try {
+      const rows = await api('/api/prescription-letterheads');
+      setLetterheads(Array.isArray(rows) ? rows : []);
+    } catch (e) {
+      notify.error('Letterheads', e.message);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    loadLetterheads();
+  }, [loadLetterheads]);
+
+  const activeLetterheadId = draft?.layout?.letterhead?.enabled
+    ? draft.layout.letterhead.letterheadId
+    : null;
+  const activeLetterhead = useMemo(
+    () => letterheads.find((l) => l.id === activeLetterheadId) || null,
+    [letterheads, activeLetterheadId]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setLetterheadBgUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return '';
+    });
+    if (!activeLetterhead) return undefined;
+    loadAuthUrl(activeLetterhead.previewUrl).then((url) => {
+      if (!cancelled && url) setLetterheadBgUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLetterhead?.id]);
 
   const specialtyNameByCode = useMemo(
     () => new Map(specialtyCatalog.map((s) => [s.code, s.name])),
@@ -555,7 +698,7 @@ export function PrescriptionTemplatesPage() {
             is_default: def.is_default,
             is_active: def.is_active,
             specialty_code: def.specialty_code || '',
-            layout: JSON.parse(JSON.stringify(def.layout)),
+            layout: withLetterheadDefaults(JSON.parse(JSON.stringify(def.layout))),
           });
         }
       })
@@ -570,7 +713,7 @@ export function PrescriptionTemplatesPage() {
       is_default: t.is_default,
       is_active: t.is_active,
       specialty_code: t.specialty_code || '',
-      layout: JSON.parse(JSON.stringify(t.layout)),
+      layout: withLetterheadDefaults(JSON.parse(JSON.stringify(t.layout))),
     });
     setPreviewUrl((u) => {
       if (u) URL.revokeObjectURL(u);
@@ -614,6 +757,13 @@ export function PrescriptionTemplatesPage() {
     setDraft((d) => ({
       ...d,
       layout: { ...d.layout, branding: { ...d.layout.branding, ...patch } },
+    }));
+  };
+
+  const updateLetterhead = (patch) => {
+    setDraft((d) => ({
+      ...d,
+      layout: { ...d.layout, letterhead: { ...d.layout.letterhead, ...patch } },
     }));
   };
 
@@ -985,6 +1135,16 @@ export function PrescriptionTemplatesPage() {
 
               <div className="rx-tpl-branding">
                 <strong>Header branding</strong>
+                {activeLetterheadId && (
+                  <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.78rem' }}>
+                    Disabled — your letterhead paper already carries the logo, timings and doctor details, so this
+                    block is skipped when printing on it.
+                  </p>
+                )}
+                <fieldset
+                  disabled={Boolean(activeLetterheadId)}
+                  style={{ border: 0, padding: 0, margin: 0, opacity: activeLetterheadId ? 0.5 : 1 }}
+                >
                 <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 8 }}>
                   <label className="row" style={{ gap: 6 }}>
                     <input
@@ -1035,6 +1195,106 @@ export function PrescriptionTemplatesPage() {
                     onChange={(e) => updateBranding({ timingsOverride: e.target.value })}
                   />
                 </label>
+                </fieldset>
+              </div>
+
+              <div className="rx-tpl-branding">
+                <strong>Letterhead</strong>
+                <p className="muted" style={{ margin: '4px 0 8px', fontSize: '0.8rem' }}>
+                  Print onto your hospital's pre-printed letterhead instead of the header above. Upload it once (PDF
+                  or image), then drag the patient-details and vitals boxes to land in its blank space.
+                </p>
+                <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <select
+                    value={activeLetterheadId || ''}
+                    onChange={(e) => {
+                      const id = e.target.value || null;
+                      const lh = draft.layout.letterhead || {};
+                      updateLetterhead({
+                        enabled: Boolean(id),
+                        letterheadId: id,
+                        patientBox: lh.patientBox || DEFAULT_PATIENT_BOX,
+                        vitalsBar: lh.vitalsBar || DEFAULT_VITALS_BAR,
+                      });
+                    }}
+                  >
+                    <option value="">None (plain template)</option>
+                    {letterheads.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                  <label className="btn btn-secondary" style={{ cursor: 'pointer', margin: 0 }}>
+                    {letterheadUploadBusy ? 'Uploading…' : 'Upload new…'}
+                    <input
+                      type="file"
+                      accept="application/pdf,image/png,image/jpeg"
+                      style={{ display: 'none' }}
+                      disabled={letterheadUploadBusy}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          setLetterheadUploadBusy(true);
+                          const fd = new FormData();
+                          fd.append('letterhead', file);
+                          fd.append('name', file.name.replace(/\.[^.]+$/, ''));
+                          const created = await api('/api/prescription-letterheads', {
+                            method: 'POST',
+                            body: fd,
+                          });
+                          await loadLetterheads();
+                          const lh = draft.layout.letterhead || {};
+                          updateLetterhead({
+                            enabled: true,
+                            letterheadId: created.id,
+                            patientBox: lh.patientBox || DEFAULT_PATIENT_BOX,
+                            vitalsBar: lh.vitalsBar || DEFAULT_VITALS_BAR,
+                          });
+                          setToast('Letterhead uploaded — position the boxes below, then save the template');
+                        } catch (err) {
+                          notify.error('Letterhead upload failed', err.message);
+                        } finally {
+                          setLetterheadUploadBusy(false);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </label>
+                  {activeLetterheadId && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={async () => {
+                        if (!window.confirm(`Delete letterhead "${activeLetterhead?.name}"?`)) return;
+                        try {
+                          await api(`/api/prescription-letterheads/${activeLetterheadId}`, { method: 'DELETE' });
+                          await loadLetterheads();
+                          updateLetterhead({ enabled: false, letterheadId: null });
+                        } catch (err) {
+                          notify.error('Could not delete letterhead', err.message);
+                        }
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+
+                {activeLetterheadId && (
+                  <div style={{ marginTop: 12 }}>
+                    <p className="muted" style={{ fontSize: '0.75rem' }}>
+                      Drag and resize the boxes so they land in the blank space on your letterhead. Everything else
+                      in the prescription still flows normally beneath them.
+                    </p>
+                    <LetterheadPositionEditor
+                      bgUrl={letterheadBgUrl}
+                      letterhead={draft.layout.letterhead}
+                      onChange={(key, box) => updateLetterhead({ [key]: box })}
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="rx-tpl-branding">

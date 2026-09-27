@@ -34,6 +34,17 @@ const DEFAULT_RX_TABLE_WIDTHS = {
 
 const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
+// A4 in points — matches the fixed `size: 'A4'` used by prescriptionPdf.js.
+const PAGE_WIDTH_PT = 595.28;
+const PAGE_HEIGHT_PT = 841.89;
+
+const DEFAULT_LETTERHEAD = {
+  enabled: false,
+  letterheadId: null,
+  patientBox: null,
+  vitalsBar: null,
+};
+
 function fontVariant(family, bold) {
   const fam = FONT_FAMILIES.includes(family) ? family : 'Helvetica';
   if (!bold) return fam;
@@ -216,6 +227,7 @@ function defaultGopalLayout() {
       showQualificationBlank: true,
       showRegNoBlank: true,
     },
+    letterhead: { ...DEFAULT_LETTERHEAD },
     sections: [
       {
         id: 'header',
@@ -347,6 +359,7 @@ function classicSimpleLayout() {
       showQualificationBlank: false,
       showRegNoBlank: false,
     },
+    letterhead: { ...DEFAULT_LETTERHEAD },
     sections: [
       { id: 'header', type: 'header', enabled: true, label: 'Header', options: {} },
       {
@@ -643,8 +656,33 @@ function validateLayout(layout) {
         showQualificationBlank: branding.showQualificationBlank !== false,
         showRegNoBlank: branding.showRegNoBlank !== false,
       },
+      letterhead: normalizeLetterhead(layout.letterhead),
       sections,
     },
+  };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A positioned box for the demography/vitals overlay, clamped to the A4 page. */
+function normalizeBox(box, fallback) {
+  if (!box || typeof box !== 'object') return fallback;
+  const x = clampNum(box.x, 0, PAGE_WIDTH_PT, fallback?.x ?? 36);
+  const y = clampNum(box.y, 0, PAGE_HEIGHT_PT, fallback?.y ?? 36);
+  const width = clampNum(box.width, 20, PAGE_WIDTH_PT - x, fallback?.width ?? 200);
+  const height = clampNum(box.height, 14, PAGE_HEIGHT_PT - y, fallback?.height ?? 60);
+  return { x, y, width, height };
+}
+
+function normalizeLetterhead(letterhead) {
+  const lh = letterhead && typeof letterhead === 'object' ? letterhead : {};
+  const letterheadId = UUID_RE.test(String(lh.letterheadId || '')) ? String(lh.letterheadId) : null;
+  const enabled = Boolean(lh.enabled) && Boolean(letterheadId);
+  return {
+    enabled,
+    letterheadId,
+    patientBox: enabled ? normalizeBox(lh.patientBox, { x: 36, y: 170, width: 523, height: 52 }) : null,
+    vitalsBar: enabled ? normalizeBox(lh.vitalsBar, { x: 36, y: 230, width: 523, height: 30 }) : null,
   };
 }
 
@@ -674,4 +712,8 @@ module.exports = {
   normalizeCustomField,
   normalizeRxForm,
   hasRxFormContent,
+  PAGE_WIDTH_PT,
+  PAGE_HEIGHT_PT,
+  DEFAULT_LETTERHEAD,
+  normalizeLetterhead,
 };

@@ -1007,10 +1007,26 @@ const migrateQuery = `
   CREATE UNIQUE INDEX IF NOT EXISTS idx_doctor_specialties_one_primary
     ON doctor_specialties (tenant_id, doctor_id)
     WHERE is_primary = TRUE;
+
+  CREATE TABLE IF NOT EXISTS prescription_letterheads (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    original_mime VARCHAR(100),
+    original_path TEXT,
+    image_path TEXT NOT NULL,
+    page_width_pt NUMERIC NOT NULL DEFAULT 595.28,
+    page_height_pt NUMERIC NOT NULL DEFAULT 841.89,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
 `;
 
 const indexQuery = `
   CREATE INDEX IF NOT EXISTS idx_prescription_templates_tenant ON prescription_templates(tenant_id);
+  CREATE INDEX IF NOT EXISTS idx_prescription_letterheads_tenant ON prescription_letterheads(tenant_id, is_active);
   CREATE INDEX IF NOT EXISTS idx_prescription_templates_specialty ON prescription_templates(tenant_id, specialty_code);
   CREATE INDEX IF NOT EXISTS idx_prescriptions_template ON prescriptions(template_id);
   CREATE INDEX IF NOT EXISTS idx_encounters_tenant ON encounters(tenant_id);

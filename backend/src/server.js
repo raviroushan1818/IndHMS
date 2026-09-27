@@ -34,6 +34,7 @@ const recordsRoutes = require('./routes/records');
 const referralsRoutes = require('./routes/referrals');
 const storeRoutes = require('./routes/store');
 const prescriptionTemplatesRoutes = require('./routes/prescriptionTemplates');
+const prescriptionLetterheadsRoutes = require('./routes/prescriptionLetterheads');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -87,6 +88,7 @@ app.use('/api/masters', mastersRoutes);
 app.use('/api/pharmacy', pharmacyRoutes);
 app.use('/api/store', storeRoutes);
 app.use('/api/prescription-templates', prescriptionTemplatesRoutes);
+app.use('/api/prescription-letterheads', prescriptionLetterheadsRoutes);
 app.use(errorHandler);
 
 const server = http.createServer(app);

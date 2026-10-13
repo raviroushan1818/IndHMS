@@ -33,6 +33,22 @@ function clampNum(v, min, max, dflt) {
   return Math.min(max, Math.max(min, Math.round(n * 10) / 10));
 }
 
+const HEX = /^#[0-9a-f]{3,8}$/i;
+function sanitizeSectionStyle(st) {
+  const x = st && typeof st === 'object' ? st : {};
+  const out = {};
+  if (x.font_pt != null && x.font_pt !== '') out.font_pt = clampNum(x.font_pt, 5, 24, 9);
+  if (x.space_before_mm) out.space_before_mm = clampNum(x.space_before_mm, 0, 60, 0);
+  if (x.space_after_mm) out.space_after_mm = clampNum(x.space_after_mm, 0, 60, 0);
+  if (['center', 'right'].includes(x.align)) out.align = x.align;
+  if (HEX.test(String(x.color || ''))) out.color = x.color;
+  if (HEX.test(String(x.label_color || ''))) out.label_color = x.label_color;
+  if (x.label_bold === false) out.label_bold = false;
+  if (x.value_bold) out.value_bold = true;
+  if (x.box) out.box = true;
+  return out;
+}
+
 /** Validate & clamp an incoming config so a bad save can never break printing. */
 function sanitizeConfig(raw) {
   const c = normalizeConfig(raw);
@@ -67,6 +83,12 @@ function sanitizeConfig(raw) {
     cols: s.cols ? clampNum(s.cols, 1, 8, 1) : 0,
     label_position: ['auto', 'inline', 'above'].includes(s.label_position) ? s.label_position : 'auto',
     min_height_mm: clampNum(s.min_height_mm, 0, 200, 0),
+    style: sanitizeSectionStyle(s.style),
+    field_labels: Object.fromEntries(
+      Object.entries(s.field_labels && typeof s.field_labels === 'object' ? s.field_labels : {})
+        .filter(([k, v]) => /^[a-z_]{1,40}$/.test(k) && typeof v === 'string' && v.trim())
+        .map(([k, v]) => [k, v.trim().slice(0, 60)])
+    ),
     visible: s.visible !== false,
   }));
   c.spacing = {

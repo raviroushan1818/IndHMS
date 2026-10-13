@@ -1,4 +1,7 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
+
+/** Designer edit mode (click to select, double-click labels to rename, drag to move/resize). */
+const EditCtx = createContext(null);
 
 /**
  * Prescription renderer — the ONLY renderer. Designer preview and real print both use it,
@@ -105,7 +108,90 @@ export const RXD_CSS = `
 .rxd-qr img { width: 18mm; height: 18mm; }
 .rxd-footer { margin-top: 3mm; text-align: center; font-size: 0.8em; color: #555; white-space: pre-wrap; }
 .rxd-gen-by { margin-top: 1mm; text-align: center; font-size: 0.7em; color: #888; }
+.rxd-blk { position: relative; }
+.rxd-blk .rxd-label { color: var(--blk-label, #222); }
+.rxd-blk.lbl-normal .rxd-label { font-weight: 400; }
+.rxd-blk.val-bold .rxd-val { font-weight: 700; }
+.rxd-blk.boxed { border: 0.25mm solid #999; border-radius: 1mm; padding: 1.2mm 1.6mm; margin-bottom: var(--rxd-sec-gap); }
+.rxd-blk.boxed > .rxd-sec:last-child { margin-bottom: 0; }
+/* ---- designer-only edit affordances (never in print) ---- */
+.rxd-editing .rxd-blk { cursor: pointer; outline: 1px dashed transparent; outline-offset: 0.6mm; }
+.rxd-editing .rxd-blk:hover { outline-color: rgba(13, 148, 136, 0.55); }
+.rxd-editing .rxd-blk.sel { outline: 0.5mm solid #0d9488; background: rgba(13, 148, 136, 0.05); }
+.rxd-editing .rxd-blk.drag-src { opacity: 0.35; }
+.rxd-editing [data-editable] { cursor: text; border-radius: 0.5mm; }
+.rxd-editing [data-editable]:hover { background: rgba(250, 204, 21, 0.35); }
+.rxd-editing [contenteditable='true'] { outline: 0.4mm solid #f59e0b; background: #fffbeb; cursor: text; }
+.rxd-drop { position: absolute; background: #0d9488; z-index: 20; pointer-events: none; border-radius: 0.5mm; }
+.rxd-drop.before { left: 0; right: 0; top: -0.9mm; height: 0.7mm; }
+.rxd-drop.after { left: 0; right: 0; bottom: -0.9mm; height: 0.7mm; }
+.rxd-drop.left { top: 0; bottom: 0; left: -1mm; width: 0.7mm; }
+.rxd-drop.right { top: 0; bottom: 0; right: -1mm; width: 0.7mm; }
+.rxd-resize { position: absolute; top: 0; bottom: 0; right: -1.2mm; width: 2.2mm; cursor: ew-resize; z-index: 15; display: none; }
+.rxd-resize::after { content: ''; position: absolute; top: 30%; bottom: 30%; left: 0.8mm; width: 0.6mm; border-radius: 0.3mm; background: #0d9488; }
+.rxd-editing .rxd-blk.sel > .rxd-resize { display: block; }
+.rxd-tag { position: absolute; top: -3.6mm; left: 0; font: 600 2.6mm/3mm sans-serif; color: #fff; background: #0d9488; padding: 0 1mm; border-radius: 0.6mm; z-index: 16; pointer-events: none; white-space: nowrap; }
 `;
+
+/** Label text; in edit mode double-click to rename in place (Enter / click away saves, Esc cancels). */
+function Lbl({ text, onCommit, className = 'rxd-label', suffix = '', as: Tag = 'span' }) {
+  const edit = useContext(EditCtx);
+  if (!edit || !onCommit) {
+    return <Tag className={className}>{text}{suffix}</Tag>;
+  }
+  return (
+    <Tag
+      className={className}
+      data-editable="1"
+      title="Double-click to rename"
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        const el = e.currentTarget.querySelector('[data-t]') || e.currentTarget;
+        el.contentEditable = 'true';
+        el.focus();
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        el.dataset.orig = el.textContent;
+      }}
+      onKeyDown={(e) => {
+        const el = e.target;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          el.blur();
+        } else if (e.key === 'Escape') {
+          el.textContent = el.dataset.orig || el.textContent;
+          el.blur();
+        }
+        e.stopPropagation();
+      }}
+      onBlur={(e) => {
+        const el = e.target;
+        if (el.contentEditable !== 'true') return;
+        el.contentEditable = 'false';
+        const t = el.textContent.trim();
+        if (t && t !== el.dataset.orig) onCommit(t);
+      }}
+    >
+      <span data-t="1">{text}</span>{suffix}
+    </Tag>
+  );
+}
+
+function useFieldLabel(sec) {
+  const edit = useContext(EditCtx);
+  return (fk, dflt) => ({
+    text: sec.field_labels?.[fk] || dflt,
+    onCommit: edit ? (t) => edit.renameField(sec.key, fk, t) : null,
+  });
+}
+
+function useSecLabel(sec) {
+  const edit = useContext(EditCtx);
+  return { text: sec.label, onCommit: edit ? (t) => edit.patchSection(sec.key, { label: t }) : null };
+}
 
 function fmtDate(d) {
   if (!d) return '';
@@ -119,16 +205,17 @@ function Val({ blank, children, lines = 1 }) {
   return <span className="rxd-val">{children || '—'}</span>;
 }
 
-function KV({ label, value, blank }) {
+function KV({ label, value, blank, onCommit }) {
   return (
     <div className="rxd-kv">
-      <span className="rxd-label">{label}:</span>
+      <Lbl text={label} onCommit={onCommit} suffix=":" />
       {blank ? <span className="rxd-blank-line" /> : <span className="rxd-val">{value || ''}</span>}
     </div>
   );
 }
 
 function TextSection({ sec, value, blank, fixed }) {
+  const lab = useSecLabel(sec);
   const minH = fixed && sec.min_height_mm ? `${sec.min_height_mm}mm` : undefined;
   const short = !String(value || '').includes('\n') && String(value || '').length < 90;
   // In narrow (< ½ width) cells a same-line label would squeeze the text, so "auto" puts it above.
@@ -136,14 +223,14 @@ function TextSection({ sec, value, blank, fixed }) {
   if (inline) {
     return (
       <div className="rxd-sec rxd-inline" style={{ minHeight: minH }}>
-        <span className="rxd-label">{sec.label}:</span>
+        <Lbl {...lab} suffix=":" />
         {blank ? <span className="rxd-blank-line" /> : <span className="rxd-val">{value || ''}</span>}
       </div>
     );
   }
   return (
     <div className="rxd-sec" style={{ minHeight: minH }}>
-      <div className="rxd-label">{sec.label}</div>
+      <Lbl {...lab} as="div" />
       {blank ? (
         <div style={{ minHeight: minH || '10mm' }}>
           <div className="rxd-blank-line" />
@@ -180,7 +267,9 @@ function freqText(f) {
   return FREQ_LABEL[f] && FREQ_LABEL[f] !== f ? `${f} (${FREQ_LABEL[f]})` : f;
 }
 
-function RxItems({ items, cfg, blank }) {
+function RxItems({ items, cfg, blank, sec }) {
+  const fl = useFieldLabel(sec || { key: 'rx' });
+  const TH = ({ k, d }) => <th><Lbl {...fl(k, d)} className="" /></th>;
   const t = cfg.rx_table;
   const cols = t.columns;
   if (blank) {
@@ -234,13 +323,13 @@ function RxItems({ items, cfg, blank }) {
       <thead>
         <tr>
           <th style={{ width: '5mm' }}>#</th>
-          <th>Medicine</th>
-          {cols.dose && <th>Dose</th>}
-          {cols.frequency && <th>Frequency</th>}
-          {cols.timing && <th>When</th>}
-          {cols.duration && <th>Duration</th>}
-          {cols.quantity && <th>Qty</th>}
-          {cols.instructions && <th>Instructions</th>}
+          <TH k="medicine" d="Medicine" />
+          {cols.dose && <TH k="dose" d="Dose" />}
+          {cols.frequency && <TH k="frequency" d="Frequency" />}
+          {cols.timing && <TH k="timing" d="When" />}
+          {cols.duration && <TH k="duration" d="Duration" />}
+          {cols.quantity && <TH k="quantity" d="Qty" />}
+          {cols.instructions && <TH k="instructions" d="Instructions" />}
         </tr>
       </thead>
       <tbody>
@@ -262,6 +351,12 @@ function RxItems({ items, cfg, blank }) {
 }
 
 function renderSection(sec, d, cfg, blank) {
+  return <SectionBody sec={sec} d={d} cfg={cfg} blank={blank} />;
+}
+
+function SectionBody({ sec, d, cfg, blank }) {
+  const fl = useFieldLabel(sec);
+  const lab = useSecLabel(sec);
   // Reserved heights are handwriting space: always on the blank pad, on typed prints only in "fixed" mode.
   const fixed = cfg.section_heights === 'fixed' || blank;
   const cs = d.case_sheet || {};
@@ -275,12 +370,12 @@ function renderSection(sec, d, cfg, blank) {
           <div className="rxd-grid" style={gridCols(sec.cols || 4)}>
             {list.map(([k, label, get]) => (
               <div key={k} style={k === 'address' && (sec.cols || 4) > 1 ? { gridColumn: 'span 2' } : undefined}>
-                <KV label={label} value={get(d)} blank={blank} />
+                <KV label={fl(k, label).text} onCommit={fl(k, label).onCommit} value={get(d)} blank={blank} />
               </div>
             ))}
           </div>
           {f.photo !== false ? (
-            <div className="rxd-photo">{!blank && d.patient?.photo ? <img src={d.patient.photo} alt="" /> : 'Patient Photo'}</div>
+            <div className="rxd-photo">{!blank && d.patient?.photo ? <img src={d.patient.photo} alt="" /> : <Lbl {...fl('photo', 'Patient Photo')} className="" />}</div>
           ) : null}
         </div>
       );
@@ -290,7 +385,7 @@ function renderSection(sec, d, cfg, blank) {
       return (
         <div className="rxd-sec rxd-fgrid" style={gridCols(sec.cols || 6)}>
           {all.filter(([k]) => f[k] !== false).map(([k, label]) => (
-            <KV key={k} label={label} value={k === 'lmp' ? fmtDate(d.vitals?.lmp) : d.vitals?.[k]} blank={blank} />
+            <KV key={k} label={fl(k, label).text} onCommit={fl(k, label).onCommit} value={k === 'lmp' ? fmtDate(d.vitals?.lmp) : d.vitals?.[k]} blank={blank} />
           ))}
         </div>
       );
@@ -300,7 +395,7 @@ function renderSection(sec, d, cfg, blank) {
       return (
         <div className="rxd-sec rxd-fgrid" style={gridCols(sec.cols || 6)}>
           {all.filter(([k]) => f[k] !== false).map(([k, label]) => (
-            <KV key={k} label={label} value={cs[k]} blank={blank} />
+            <KV key={k} label={fl(k, label).text} onCommit={fl(k, label).onCommit} value={cs[k]} blank={blank} />
           ))}
         </div>
       );
@@ -311,7 +406,7 @@ function renderSection(sec, d, cfg, blank) {
         <div className="rxd-sec rxd-fgrid" style={{ ...gridCols(sec.cols || 1), minHeight: fixed && sec.min_height_mm ? `${sec.min_height_mm}mm` : undefined }}>
           {all.filter(([k]) => f[k] !== false).map(([k, label]) => (
             <div key={k} className="rxd-inline">
-              <span className="rxd-label">{label}:</span>
+              <Lbl {...fl(k, label)} suffix=":" />
               <Val blank={blank}>{cs[k]}</Val>
             </div>
           ))}
@@ -322,7 +417,7 @@ function renderSection(sec, d, cfg, blank) {
       if (blank) return <TextSection sec={sec} blank fixed={fixed} />;
       return (
         <div className="rxd-sec rxd-inline">
-          <span className="rxd-label">{sec.label}:</span>
+          <Lbl {...lab} suffix=":" />
           {d.allergies?.length ? (
             <span className="rxd-allergy">{d.allergies.map((a) => `${a.allergen}${a.reaction ? ` (${a.reaction})` : ''}`).join(', ')}</span>
           ) : (
@@ -357,7 +452,7 @@ function renderSection(sec, d, cfg, blank) {
       return (
         <div className="rxd-sec rx-sec" style={{ minHeight: fixed && sec.min_height_mm ? `${sec.min_height_mm}mm` : undefined }}>
           <div className="rxd-sym">{cfg.rx_table.symbol || '℞'}</div>
-          <RxItems items={d.items} cfg={cfg} blank={blank} />
+          <RxItems items={d.items} cfg={cfg} blank={blank} sec={sec} />
         </div>
       );
     case 'care_advice':
@@ -370,7 +465,7 @@ function renderSection(sec, d, cfg, blank) {
       if (!blank && !d.follow_up_at) return null;
       return (
         <div className="rxd-sec rxd-inline">
-          <span className="rxd-label">{sec.label}:</span>
+          <Lbl {...lab} suffix=":" />
           <Val blank={blank}>{fmtDate(d.follow_up_at)}</Val>
         </div>
       );
@@ -412,6 +507,107 @@ function Header({ d, cfg }) {
   );
 }
 
+const WIDTH_STEPS = [['quarter', 0.25], ['third', 1 / 3], ['half', 0.5], ['two_thirds', 2 / 3], ['three_quarters', 0.75], ['full', 1]];
+
+function blkStyle(sec) {
+  const st = sec.style || {};
+  return {
+    fontSize: st.font_pt ? `${st.font_pt}pt` : undefined,
+    textAlign: st.align || undefined,
+    color: st.color || undefined,
+    marginTop: st.space_before_mm ? `${st.space_before_mm}mm` : undefined,
+    paddingBottom: st.space_after_mm ? `${st.space_after_mm}mm` : undefined,
+    '--blk-label': st.label_color || undefined,
+  };
+}
+
+/** One section on the page. In designer edit mode it is selectable, draggable and resizable. */
+function Blk({ sec, children, className = '', style }) {
+  const edit = useContext(EditCtx);
+  const st = sec.style || {};
+  const cls = `rxd-blk${st.box ? ' boxed' : ''}${st.label_bold === false ? ' lbl-normal' : ''}${st.value_bold ? ' val-bold' : ''} ${className}`;
+  if (!edit) return <div className={cls} style={{ ...blkStyle(sec), ...style }}>{children}</div>;
+  const selected = edit.selected === sec.key;
+  const drop = edit.drop?.key === sec.key ? edit.drop.zone : null;
+  return (
+    <div
+      className={`${cls}${selected ? ' sel' : ''}${edit.dragKey === sec.key ? ' drag-src' : ''}`}
+      style={{ ...blkStyle(sec), ...style }}
+      data-key={sec.key}
+      draggable
+      onClick={(e) => {
+        e.stopPropagation();
+        edit.select(sec.key);
+      }}
+      onDragStart={(e) => {
+        e.stopPropagation();
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', sec.key);
+        edit.startDrag(sec.key);
+      }}
+      onDragEnd={() => edit.endDrag()}
+      onDragOver={(e) => {
+        if (!edit.dragKey || edit.dragKey === sec.key) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const r = e.currentTarget.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width;
+        const y = (e.clientY - r.top) / r.height;
+        const zone = x < 0.18 ? 'left' : x > 0.82 ? 'right' : y < 0.5 ? 'before' : 'after';
+        if (!edit.drop || edit.drop.key !== sec.key || edit.drop.zone !== zone) edit.setDrop({ key: sec.key, zone });
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (edit.dragKey && drop) edit.move(edit.dragKey, sec.key, drop);
+        edit.endDrag();
+      }}
+    >
+      {selected ? <span className="rxd-tag">{sec.label}</span> : null}
+      {children}
+      {drop ? <span className={`rxd-drop ${drop}`} /> : null}
+      {sec.key !== 'signature' ? (
+        <span
+          className="rxd-resize"
+          title="Drag to change width"
+          draggable={false}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const body = e.currentTarget.closest('.rxd-body');
+            const br = body.getBoundingClientRect();
+            const left = e.currentTarget.parentElement.getBoundingClientRect().left;
+            const onMove = (ev) => {
+              const frac = Math.max(0.15, Math.min(1, (ev.clientX - left) / br.width));
+              const best = WIDTH_STEPS.reduce((a, b) => (Math.abs(b[1] - frac) < Math.abs(a[1] - frac) ? b : a));
+              if (best[0] !== (sec.width || 'full')) edit.patchSection(sec.key, { width: best[0], column: 'full' }, { coalesce: true });
+            };
+            const onUp = () => {
+              window.removeEventListener('mousemove', onMove);
+              window.removeEventListener('mouseup', onUp);
+              // the browser fires a click after mouseup; don't let it deselect the section
+              const swallow = (ev) => {
+                ev.stopPropagation();
+                ev.preventDefault();
+              };
+              window.addEventListener('click', swallow, { capture: true, once: true });
+              setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 300);
+            };
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function GroupTitle({ sec }) {
+  const edit = useContext(EditCtx);
+  if (!sec.group_title) return null;
+  return <Lbl text={sec.group_title} as="div" className="rxd-group" onCommit={edit ? (t) => edit.patchSection(sec.key, { group_title: t }) : null} />;
+}
+
 /**
  * @param {object} props
  * @param {object} props.data   print-data from /api/rx/:id/print-data (or sample)
@@ -421,7 +617,15 @@ function Header({ d, cfg }) {
  * @param {string} [props.qr]  data URL of the verification QR
  * @param {'FILLED'|'BLANK'} [props.styleOverride]
  */
-export function RxDocument({ data, config, channel = 'print', forPrint = false, qr = null, styleOverride, letterhead }) {
+export function RxDocument({ data, config, channel = 'print', forPrint = false, qr = null, styleOverride, letterhead, edit = null }) {
+  return (
+    <EditCtx.Provider value={edit}>
+      <RxDocumentInner data={data} config={config} channel={channel} forPrint={forPrint} qr={qr} styleOverride={styleOverride} letterhead={letterhead} editing={Boolean(edit)} />
+    </EditCtx.Provider>
+  );
+}
+
+function RxDocumentInner({ data, config, channel, forPrint, qr, styleOverride, letterhead, editing }) {
   const cfg = config;
   const d = data || {};
   const blank = (styleOverride || cfg.print_style) === 'BLANK';
@@ -447,10 +651,10 @@ export function RxDocument({ data, config, channel = 'print', forPrint = false, 
   }
 
   const sectionWithGroup = (s) => (
-    <React.Fragment key={s.key}>
-      {s.group_title ? <div className="rxd-group">{s.group_title}</div> : null}
+    <Blk key={s.key} sec={s}>
+      <GroupTitle sec={s} />
       {renderSection(s, d, cfg, blank)}
-    </React.Fragment>
+    </Blk>
   );
 
   const style = {
@@ -475,7 +679,7 @@ export function RxDocument({ data, config, channel = 'print', forPrint = false, 
   const draft = d.rx && d.rx.status && d.rx.status !== 'SIGNED' && !d.sample;
 
   return (
-    <div className={`rxd${forPrint ? ' rxd-print' : ''}${cfg.typography.label_case === 'upper' ? ' upper' : ''}`} style={style}>
+    <div className={`rxd${forPrint ? ' rxd-print' : ''}${editing ? ' rxd-editing' : ''}${cfg.typography.label_case === 'upper' ? ' upper' : ''}`} style={style}>
       {mode === 'LETTERHEAD' && lh ? <img className="rxd-letterhead" src={lh} alt="" /> : null}
       {reprint ? <div className="rxd-watermark">{cfg.watermark.reprint_text || 'DUPLICATE COPY'}</div> : null}
       {draft ? <div className="rxd-watermark">DRAFT — NOT SIGNED</div> : null}
@@ -505,18 +709,19 @@ export function RxDocument({ data, config, channel = 'print', forPrint = false, 
                   sectionWithGroup(b.sec)
                 ) : (
                   <React.Fragment key={`row-${i}`}>
-                    {b.items.find((x) => x.s.group_title) ? <div className="rxd-group">{b.items.find((x) => x.s.group_title).s.group_title}</div> : null}
+                    {b.items.find((x) => x.s.group_title) ? <GroupTitle sec={b.items.find((x) => x.s.group_title).s} /> : null}
                     <div className="rxd-row">
                       {b.items.map(({ s: sec, w }) => (
-                        <div key={sec.key} className="rxd-cell" style={{ flex: `0 0 calc(${(w * 100).toFixed(3)}% - ${(1 - w).toFixed(3)} * var(--rxd-col-gap))` }}>
+                        <Blk key={sec.key} sec={sec} className="rxd-cell" style={{ flex: `0 0 calc(${(w * 100).toFixed(3)}% - ${(1 - w).toFixed(3)} * var(--rxd-col-gap))` }}>
                           {renderSection({ ...sec, _narrow: w < 0.5 }, d, cfg, blank)}
-                        </div>
+                        </Blk>
                       ))}
                     </div>
                   </React.Fragment>
                 )
               )}
               {(sigSec || cfg.footer.show_qr) ? (
+                <Blk sec={sigSec || { key: 'signature', label: 'Doctor signature' }}>
                 <div className="rxd-sig">
                   <div>
                     {cfg.footer.show_qr && qr && !blank ? (
@@ -546,6 +751,7 @@ export function RxDocument({ data, config, channel = 'print', forPrint = false, 
                     </div>
                   ) : null}
                 </div>
+                </Blk>
               ) : null}
               {cfg.footer.text ? <div className="rxd-footer">{cfg.footer.text}</div> : null}
               {cfg.footer.show_generated_by && !blank ? (

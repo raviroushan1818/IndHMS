@@ -7,6 +7,7 @@ import { PageHeader, Badge, Toast } from '../../../components/ui';
 import { RxDocument, RXD_CSS, fontLinks } from '../../../components/rx/RxDocument';
 import { printCalibration, printPrescription, qrFor, pageSize } from '../../../components/rx/printRx';
 import { Modal } from '../../../components/rx/Modal';
+import { FormatBar } from './RxFormatBar';
 import '../../../components/rx/rx.css';
 import './rxDesigner.css';
 
@@ -95,7 +96,7 @@ function paginate(total, avail, points) {
 }
 
 /** Scaled, paginated preview: each page keeps the top/bottom letterhead gaps, exactly like the printout. */
-function PagePreview({ data, config, channel, styleOverride, letterhead, guides, maxWidth, firstPageOnly }) {
+function PagePreview({ data, config, channel, styleOverride, letterhead, guides, maxWidth, firstPageOnly, edit }) {
   const wrapRef = useRef(null);
   const measureRef = useRef(null);
   const [width, setWidth] = useState(maxWidth || 560);
@@ -135,6 +136,9 @@ function PagePreview({ data, config, channel, styleOverride, letterhead, guides,
   const doc = (
     <RxDocument data={data} config={flat} channel={channel} qr={qr} styleOverride={styleOverride} letterhead={null} />
   );
+  const editDoc = edit ? (
+    <RxDocument data={data} config={flat} channel={channel} qr={qr} styleOverride={styleOverride} letterhead={null} edit={edit} />
+  ) : doc;
 
   return (
     <div>
@@ -149,7 +153,7 @@ function PagePreview({ data, config, channel, styleOverride, letterhead, guides,
               <div key={i} className="rxdz-page" style={{ width: `${w}mm`, height: `${h}mm`, marginBottom: pageGap }}>
                 {mode === 'LETTERHEAD' && letterhead ? <img className="rxdz-page-lh" src={letterhead} alt="" /> : null}
                 <div className="rxdz-window" style={{ top: `${m.top}mm`, height: e0 - s0 }}>
-                  <div style={{ transform: `translateY(${-s0}px)` }}>{data ? doc : null}</div>
+                  <div style={{ transform: `translateY(${-s0}px)` }}>{data ? editDoc : null}</div>
                 </div>
                 {guides ? (
                   <div className="rxdz-guides">
@@ -223,9 +227,144 @@ export function RxDesignerPage() {
   }, [selId]);
 
   const cfg = draft?.config;
+
+  // ---- undo / redo: every change goes through update() ----
+  const draftRef = useRef(null);
+  draftRef.current = draft;
+  const past = useRef([]);
+  const future = useRef([]);
+  const lastPush = useRef(0);
+  const [, bump] = useState(0);
+  const update = useCallback((mutate, { coalesce = false } = {}) => {
+    const cur = draftRef.current;
+    if (!cur) return;
+    const now = Date.now();
+    if (!(coalesce && now - lastPush.current < 800)) {
+      past.current = [...past.current.slice(-79), clone(cur)];
+      future.current = [];
+    }
+    lastPush.current = now;
+    const next = clone(cur);
+    const out = mutate(next);
+    setDraft(out || next);
+    setDirty(true);
+    bump((x) => x + 1);
+  }, []);
+  const undo = useCallback(() => {
+    const prev = past.current.pop();
+    if (!prev) return;
+    future.current.push(clone(draftRef.current));
+    setDraft(prev);
+    setDirty(true);
+    bump((x) => x + 1);
+  }, []);
+  const redo = useCallback(() => {
+    const nxt = future.current.pop();
+    if (!nxt) return;
+    past.current.push(clone(draftRef.current));
+    setDraft(nxt);
+    setDirty(true);
+    bump((x) => x + 1);
+  }, []);
+  useEffect(() => {
+    past.current = [];
+    future.current = [];
+    setSelected('');
+  }, [selId]);
+
+  // ---- direct editing on the page ----
+  const [selected, setSelected] = useState('');
+  const [dragKey, setDragKey] = useState('');
+  const [drop, setDrop] = useState(null);
+  const patchSection = useCallback((key, patch, opts) => {
+    update((n) => {
+      const i = n.config.sections.findIndex((x) => x.key === key);
+      if (i < 0) return n;
+      const cur = n.config.sections[i];
+      n.config.sections[i] = { ...cur, ...patch, style: patch.style ? { ...(cur.style || {}), ...patch.style } : cur.style };
+      return n;
+    }, opts);
+  }, [update]);
+  const moveTo = useCallback((src, tgt, zone) => {
+    if (src === tgt) return;
+    update((n) => {
+      const arr = n.config.sections;
+      const from = arr.findIndex((x) => x.key === src);
+      if (from < 0) return n;
+      const [item] = arr.splice(from, 1);
+      const j = arr.findIndex((x) => x.key === tgt);
+      if (j < 0) {
+        arr.splice(from, 0, item);
+        return n;
+      }
+      const t = arr[j];
+      item.visible = true;
+      if (zone === 'left' || zone === 'right') {
+        if (!t.width || t.width === 'full') {
+          t.width = 'half';
+          item.width = 'half';
+        } else if (!item.width || item.width === 'full') {
+          item.width = t.width;
+        }
+        item.column = 'full';
+        t.column = 'full';
+        arr.splice(zone === 'left' ? j : j + 1, 0, item);
+      } else {
+        arr.splice(zone === 'before' ? j : j + 1, 0, item);
+      }
+      return n;
+    });
+    setSelected(src);
+  }, [update]);
+  const edit = useMemo(() => ({
+    selected,
+    dragKey,
+    drop,
+    select: setSelected,
+    startDrag: (k) => { setDragKey(k); setSelected(k); },
+    endDrag: () => { setDragKey(''); setDrop(null); },
+    setDrop,
+    move: moveTo,
+    patchSection,
+    renameField: (key, fk, text) => {
+      const sec = draftRef.current?.config.sections.find((x) => x.key === key);
+      patchSection(key, { field_labels: { ...(sec?.field_labels || {}), [fk]: text } });
+    },
+  }), [selected, dragKey, drop, moveTo, patchSection]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = (e.target.tagName || '').toLowerCase();
+      // number / colour boxes in the format bar use the layout's undo; text boxes keep native text undo
+      const barControl = e.target.closest?.('.rxfb') && ['number', 'color', 'checkbox'].includes(e.target.type);
+      const typing = (['input', 'textarea', 'select'].includes(tag) || e.target.isContentEditable) && !barControl;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) {
+        e.preventDefault();
+        if (e.shiftKey) redo(); else undo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !typing) {
+        e.preventDefault();
+        redo();
+      } else if (!typing && selected && (e.key === 'Delete' || e.key === 'Backspace')) {
+        e.preventDefault();
+        patchSection(selected, { visible: false });
+        setSelected('');
+      } else if (!typing && e.key === 'Escape') {
+        setSelected('');
+      } else if (!typing && selected && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey) {
+        e.preventDefault();
+        const arr = draftRef.current.config.sections;
+        const i = arr.findIndex((x) => x.key === selected);
+        const j = i + (e.key === 'ArrowUp' ? -1 : 1);
+        if (j >= 0 && j < arr.length) update((n) => { const a = n.config.sections; [a[i], a[j]] = [a[j], a[i]]; return n; });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected, undo, redo, patchSection, update]);
+
   const set = (path, value) => {
-    setDraft((d) => {
-      const next = clone(d);
+    update((d) => {
+      const next = d;
       const keys = path.split('.');
       let o = next;
       for (let i = 0; i < keys.length - 1; i += 1) o = o[keys[i]];
@@ -235,27 +374,22 @@ export function RxDesignerPage() {
         next.config.page.height_mm = meta.page_sizes[value].height_mm;
       }
       return next;
-    });
-    setDirty(true);
+    }, { coalesce: typeof value === 'number' });
   };
   const setSection = (idx, patch) => {
-    setDraft((d) => {
-      const next = clone(d);
+    update((next) => {
       next.config.sections[idx] = { ...next.config.sections[idx], ...patch };
       return next;
-    });
-    setDirty(true);
+    }, { coalesce: typeof Object.values(patch)[0] === 'number' });
   };
   const moveSection = (idx, dir) => {
-    setDraft((d) => {
-      const next = clone(d);
+    update((next) => {
       const arr = next.config.sections;
       const j = idx + dir;
-      if (j < 0 || j >= arr.length) return d;
+      if (j < 0 || j >= arr.length) return next;
       [arr[idx], arr[j]] = [arr[j], arr[idx]];
       return next;
     });
-    setDirty(true);
   };
 
   const save = async () => {
@@ -425,7 +559,22 @@ export function RxDesignerPage() {
                   <Ruler size={16} />
                 </button>
               </div>
-              <PagePreview data={previewData} config={cfg} channel={channel} styleOverride={styleOverride || undefined} letterhead={letterhead} guides={guides} maxWidth={620} />
+              <FormatBar
+                cfg={cfg}
+                catalog={catalog}
+                selected={selected}
+                onSelect={setSelected}
+                patchSection={patchSection}
+                renameField={edit.renameField}
+                update={update}
+                undo={undo}
+                redo={redo}
+                canUndo={past.current.length > 0}
+                canRedo={future.current.length > 0}
+              />
+              <div onClick={() => setSelected('')}>
+                <PagePreview data={previewData} config={cfg} channel={channel} styleOverride={styleOverride || undefined} letterhead={letterhead} guides={guides} maxWidth={620} edit={edit} />
+              </div>
               <div className="rxdz-actions">
                 <button type="button" className="btn btn-primary" disabled={!dirty} onClick={save}><Save size={15} /> Save layout</button>
                 <button type="button" className="btn btn-secondary" onClick={() => printPrescription({ ...sample, layout: { letterhead } }, { config: cfg, channel, style: styleOverride || undefined, letterhead })}>

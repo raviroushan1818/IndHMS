@@ -226,10 +226,6 @@ export function WardsPage() {
 export function DoctorPage() {
   const [encounters, setEncounters] = useState([]);
   const [selected, setSelected] = useState('');
-  const [drugQ, setDrugQ] = useState('');
-  const [drugs, setDrugs] = useState([]);
-  const [items, setItems] = useState([]);
-  const [notes, setNotes] = useState('');
   const [testQ, setTestQ] = useState('');
   const [tests, setTests] = useState([]);
   const [toast, setToast] = useState('');
@@ -237,14 +233,6 @@ export function DoctorPage() {
   useEffect(() => {
     api('/api/encounters/active').then(setEncounters).catch((e) => setToast(e.message));
   }, []);
-
-  useEffect(() => {
-    if (!drugQ) return setDrugs([]);
-    const t = setTimeout(() => {
-      api(`/api/drugs/suggest?q=${encodeURIComponent(drugQ)}`).then(setDrugs);
-    }, 200);
-    return () => clearTimeout(t);
-  }, [drugQ]);
 
   useEffect(() => {
     if (!testQ) return setTests([]);
@@ -255,26 +243,6 @@ export function DoctorPage() {
   }, [testQ]);
 
   const enc = encounters.find((e) => e.id === selected);
-
-  const saveRx = async () => {
-    if (!enc) return;
-    try {
-      await api('/api/prescriptions', {
-        method: 'POST',
-        body: JSON.stringify({
-          encounter_id: enc.id,
-          uhid: enc.uhid,
-          items,
-          clinical_notes: notes,
-        }),
-      });
-      setToast('Prescription saved');
-      setItems([]);
-      setNotes('');
-    } catch (e) {
-      setToast(e.message);
-    }
-  };
 
   const orderLab = async (test) => {
     if (!enc) return;
@@ -296,7 +264,7 @@ export function DoctorPage() {
 
   return (
     <div className="stack">
-      <PageHeader title="Doctor workstation" subtitle="Prescriptions and lab orders" />
+      <PageHeader title="Doctor workstation" subtitle="Lab orders" />
       <Card title="Active encounters">
         <Select label="Encounter" value={selected} onChange={(e) => setSelected(e.target.value)}>
           <option value="">Select</option>
@@ -309,34 +277,6 @@ export function DoctorPage() {
       </Card>
       {enc && (
         <>
-          <Card title="Write prescription">
-            <Input label="Find drug" value={drugQ} onChange={(e) => setDrugQ(e.target.value)} />
-            <div className="row">
-              {drugs.map((d) => (
-                <Button
-                  key={d.id}
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setItems([...items, { drug_id: d.id, name: d.name, dose: '1', route: d.route, frequency: d.frequency, days: d.defaultDays }])}
-                >
-                  + {d.name}
-                </Button>
-              ))}
-            </div>
-            <Table
-              columns={[
-                { key: 'name', label: 'Drug' },
-                { key: 'frequency', label: 'Freq' },
-                { key: 'days', label: 'Days' },
-              ]}
-              rows={items}
-              empty="No drugs added"
-            />
-            <Input label="Clinical notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
-            <Button type="button" onClick={saveRx} disabled={!items.length}>
-              Save prescription
-            </Button>
-          </Card>
           <Card title="Order lab test">
             <Input label="Find test" value={testQ} onChange={(e) => setTestQ(e.target.value)} />
             <div className="row">

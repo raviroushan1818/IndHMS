@@ -10,7 +10,7 @@ const SECTIONS = [
     body: (
       <p>
         IndHMS supports Indian hospital operations: UHID and ABHA registration, OPD/IPD admission, clinical documentation,
-        pharmacy, pathology/LIS, INR billing, discharge (Normal, Referred, DAMA, LAMA, Death), and inter-hospital
+        pathology/LIS, INR billing, discharge (Normal, Referred, DAMA, LAMA, Death), and inter-hospital
         referral letters. Use Chrome or Edge on a desktop or tablet
         workstation.
       </p>
@@ -56,7 +56,7 @@ const SECTIONS = [
       <>
         <p className="manual-flow">
           Front Desk → OPD / Emergency / IPD → Bed Board (transfer ER ↔ ICU ↔ Ward) → Doctor / Nursing →
-          Pharmacy / Lab → Billing → Discharge
+          Lab → Billing → Discharge
         </p>
         <p>
           Walk-in registration works without an appointment. Use <strong>Transfer</strong> on Bed Board or Doctor
@@ -113,7 +113,7 @@ const SECTIONS = [
       <ol>
         <li>Open the waiting queue and select a patient (starts In Consult).</li>
         <li>Record optional vitals (can be disabled in Settings), complaints, ICD diagnosis, and notes.</li>
-        <li>Add medicines with quantity, meal timing, and schedule toggles; prescribe diet; add services and investigations.</li>
+        <li>Add diet advice, services, and investigations.</li>
         <li>
           <strong>Refer to IPD / Emergency</strong> — first admission from OPD onto a ward bed (beds grouped by care
           setting).
@@ -127,26 +127,14 @@ const SECTIONS = [
           Discharge as <strong>Referred</strong> (does not auto-discharge).
         </li>
         <li>
-          <strong>Sign &amp; complete visit</strong> — saves the clinical record, routes the prescription to Pharmacy, and updates billing.
+          <strong>Sign &amp; complete visit</strong> — saves the clinical record and updates billing.
         </li>
       </ol>
     ),
   },
   {
-    id: 'pharmacy',
-    title: '7. Pharmacy',
-    body: (
-      <ol>
-        <li>Open <strong>Pharmacy</strong> and review the pending queue.</li>
-        <li>Verify medicines and consumables against the signed prescription.</li>
-        <li><strong>Dispense</strong> when issued to the patient or authorised attendant.</li>
-        <li>Download or print the prescription PDF for the medical record.</li>
-      </ol>
-    ),
-  },
-  {
     id: 'store',
-    title: '7b. Hospital Store',
+    title: '7. Hospital Store',
     body: (
       <ol>
         <li>Open <strong>Hospital Store</strong> under Ancillary modules.</li>
@@ -225,10 +213,10 @@ const SECTIONS = [
           </thead>
           <tbody>
             <tr><td>Reception</td><td>Front Desk (register, ABHA, appointments, walk-in/IPD), wards, billing enquiry</td></tr>
-            <tr><td>Doctor</td><td>Doctor Station — vitals, diagnosis, Rx, diet, referrals; Discharge as Referred for IPD exit</td></tr>
-            <tr><td>Nurse</td><td>Ward operations, vitals desk, laboratory and pharmacy support</td></tr>
+            <tr><td>Doctor</td><td>Doctor Station — vitals, diagnosis, diet, referrals; Discharge as Referred for IPD exit</td></tr>
+            <tr><td>Nurse</td><td>Ward operations, vitals desk, laboratory and store support</td></tr>
             <tr><td>Lab</td><td>Sample acceptance, results, cancellation rules</td></tr>
-            <tr><td>Pharmacy</td><td>Dispensing and prescription documentation</td></tr>
+            <tr><td>Pharmacy</td><td>Hospital Store (stock, GRN, issues)</td></tr>
             <tr><td>Billing</td><td>GST billing workspace (sync charges, collect payment); discharge clearance</td></tr>
             <tr><td>Hospital administrator</td><td>Clinical oversight, Medical Records, Staff, Masters, Settings</td></tr>
           </tbody>
@@ -257,7 +245,6 @@ const SECTIONS = [
         <li>Module not visible — request role review from the administrator.</li>
         <li>Discharge declined — clear outstanding dues at Billing.</li>
         <li>Empty formulary search — confirm catalogue entries in Masters.</li>
-        <li>Empty pharmacy queue — confirm the prescription has been signed and released.</li>
         <li>Incorrect facility data — confirm the selected hospital in the top bar.</li>
       </ul>
     ),
@@ -274,7 +261,7 @@ export function ManualPage() {
         </div>
         <h1>User manual</h1>
         <p className="manual-lead">
-          Authorised staff guide for registration, clinical care, pharmacy, pathology, and INR billing.
+          Authorised staff guide for registration, clinical care, pathology, and INR billing.
         </p>
         <div className="manual-actions">
           <Link to="/app" className="manual-btn primary">

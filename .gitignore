@@ -31,3 +31,7 @@ yarn-error.log*
 .env.test.local
 .env.production.local
 .env.production
+
+# Secrets & database dumps (never commit)
+*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+deploy/backups/

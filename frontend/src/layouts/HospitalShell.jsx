@@ -11,6 +11,7 @@ import {
   defaultHomeForRoles,
   normalizeClinicalTab,
 } from './clinicalNav';
+import { GlobalDictation } from '../components/voice/GlobalDictation';
 import '../styles/clinical.css';
 import './hospitalShell.css';
 
@@ -73,12 +74,13 @@ const MODULE_ICONS = {
       <line x1="21" y1="12" x2="9" y2="12" />
     </svg>
   ),
-  pharmacy: (
+  ot: (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M9 3h6v4H9z" />
-      <path d="M10 7v.5a2 2 0 0 1-1 1.73L6.5 11A4 4 0 0 0 5 14.47V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4.53A4 4 0 0 0 17.5 11L15 9.23a2 2 0 0 1-1-1.73V7" />
-      <path d="M12 14v4" />
-      <path d="M10 16h4" />
+      <path d="M3 19h18" />
+      <path d="M5 19v-5h14v5" />
+      <path d="M9 14V9a3 3 0 0 1 6 0v5" />
+      <path d="M12 3v2" />
+      <path d="M5.6 5.6l1.4 1.4M18.4 5.6 17 7" />
     </svg>
   ),
   store: (
@@ -124,6 +126,13 @@ const NAV_ICONS = {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <circle cx="12" cy="12" r="3" />
       <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+    </svg>
+  ),
+  prescription: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+      <path d="M8 12h2.5a1.5 1.5 0 0 1 0 3H8v-3zm0 3v3m2.2-3 3 3" />
     </svg>
   ),
   platform: (
@@ -272,14 +281,9 @@ function ShellChrome() {
                   <span className="sidebar-icon">{NAV_ICONS.masters}</span>
                   <span className="sidebar-label">Masters</span>
                 </NavLink>
-                <NavLink
-                  to="/app/admin/prescription-templates"
-                  className={navClass}
-                  title="Rx templates"
-                  onClick={closeMobile}
-                >
-                  <span className="sidebar-icon">{NAV_ICONS.masters}</span>
-                  <span className="sidebar-label">Rx templates</span>
+                <NavLink to="/app/admin/prescription" className={navClass} title="Prescription designer" onClick={closeMobile}>
+                  <span className="sidebar-icon">{NAV_ICONS.prescription}</span>
+                  <span className="sidebar-label">Rx Designer</span>
                 </NavLink>
                 <NavLink to="/app/admin/settings" className={navClass} title="Settings" onClick={closeMobile}>
                   <span className="sidebar-icon">{NAV_ICONS.settings}</span>
@@ -469,11 +473,8 @@ function ShellChrome() {
                 <NavLink to="/app/admin/masters" className={({ isActive }) => (isActive ? 'top-link active' : 'top-link')}>
                   Masters
                 </NavLink>
-                <NavLink
-                  to="/app/admin/prescription-templates"
-                  className={({ isActive }) => (isActive ? 'top-link active' : 'top-link')}
-                >
-                  Rx templates
+                <NavLink to="/app/admin/prescription" className={({ isActive }) => (isActive ? 'top-link active' : 'top-link')}>
+                  Rx Designer
                 </NavLink>
                 <NavLink to="/app/admin/settings" className={({ isActive }) => (isActive ? 'top-link active' : 'top-link')}>
                   Settings
@@ -526,6 +527,7 @@ function ShellChrome() {
         <div className="hospital-body">
           <Outlet />
         </div>
+        <GlobalDictation />
       </div>
       <ProductTour />
     </div>

@@ -449,13 +449,6 @@ button.bed-stat:hover {
   color: var(--text-secondary, var(--text-muted));
 }
 
-.timeline-rx {
-  margin: 6px 0 0;
-  padding-left: 16px;
-  font-size: 0.8rem;
-  color: var(--text-secondary, var(--text-muted));
-}
-
 .mar-actions {
   display: flex;
   flex-wrap: wrap;
@@ -551,10 +544,6 @@ button.bed-stat:hover {
 
 .timeline-item.type-clinician_visit {
   border-left-color: #4f46e5;
-}
-
-.timeline-item.type-prescription {
-  border-left-color: #0d9488;
 }
 
 .muted {

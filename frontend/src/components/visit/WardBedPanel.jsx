@@ -129,7 +129,7 @@ export function WardBedPanel({ beds, roles = [], notify, onBedsChanged }) {
 
   const doctorTimeline = useMemo(
     () =>
-      (chart?.timeline || []).filter((ev) => ev.type === 'clinician_visit' || ev.type === 'prescription'),
+      (chart?.timeline || []).filter((ev) => ev.type === 'clinician_visit'),
     [chart?.timeline]
   );
 
@@ -592,8 +592,8 @@ export function WardBedPanel({ beds, roles = [], notify, onBedsChanged }) {
                         <strong>{chart.timeline?.length || 0}</strong>
                       </button>
                       <button type="button" className="bed-stat" onClick={() => setTab('meds')}>
-                        <span>Prescriptions</span>
-                        <strong>{chart.prescriptions?.length || 0}</strong>
+                        <span>PRN medicines</span>
+                        <strong>{chart.prn_medications?.length || 0}</strong>
                       </button>
                       <button type="button" className="bed-stat" onClick={() => setTab('care')}>
                         <span>Lab orders</span>
@@ -616,7 +616,7 @@ export function WardBedPanel({ beds, roles = [], notify, onBedsChanged }) {
                       </div>
                       {(chart.timeline || []).length === 0 ? (
                         <p className="bed-empty-hint">
-                          Activity appears here as doctors prescribe, nurses record vitals, and care is given.
+                          Activity appears here as doctors visit, nurses record vitals, and care is given.
                         </p>
                       ) : (
                         <ul className="timeline-list compact">
@@ -646,7 +646,7 @@ export function WardBedPanel({ beds, roles = [], notify, onBedsChanged }) {
                 <div className="bed-chart-section stack-gap">
                   <section className="bed-panel-card">
                     <div className="bed-card-head">
-                      <h3>Doctor visits & prescriptions</h3>
+                      <h3>Doctor visits</h3>
                       {writeClinical && (
                         <form
                           className="bed-form-row"
@@ -677,7 +677,7 @@ export function WardBedPanel({ beds, roles = [], notify, onBedsChanged }) {
                     </div>
                     {doctorTimeline.length === 0 ? (
                       <p className="bed-empty-hint">
-                        No doctor visits or prescriptions recorded yet for this admission.
+                        No doctor visits recorded yet for this admission.
                       </p>
                     ) : (
                       <ul className="timeline-list compact">
@@ -687,17 +687,6 @@ export function WardBedPanel({ beds, roles = [], notify, onBedsChanged }) {
                             <div>
                               <strong>{ev.title}</strong>
                               {ev.detail ? <div className="timeline-detail">{ev.detail}</div> : null}
-                              {ev.type === 'prescription' && Array.isArray(ev.meta?.items) && (
-                                <ul className="timeline-rx">
-                                  {ev.meta.items.map((it, i) => (
-                                    <li key={i}>
-                                      {it.name}
-                                      {it.dose ? ` · ${it.dose}${it.doseUnit ? ` ${it.doseUnit}` : ''}` : ''}
-                                      {it.days ? ` · ${it.days}d` : ''}
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
                             </div>
                           </li>
                         ))}
@@ -716,18 +705,6 @@ export function WardBedPanel({ beds, roles = [], notify, onBedsChanged }) {
                           <div>
                             <strong>{ev.title}</strong>
                             {ev.detail ? <div className="timeline-detail">{ev.detail}</div> : null}
-                            {ev.type === 'prescription' && Array.isArray(ev.meta?.items) && (
-                              <ul className="timeline-rx">
-                                {ev.meta.items.map((it, i) => (
-                                  <li key={i}>
-                                    {it.name}
-                                    {it.dose ? ` · ${it.dose}${it.doseUnit ? ` ${it.doseUnit}` : ''}` : ''}
-                                    {it.days ? ` · ${it.days}d` : ''}
-                                    {it.formLabel || it.form ? ` · ${it.formLabel || it.form}` : ''}
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
                             {ev.type === 'lab' && ev.meta?.id && (
                               <div className="timeline-actions">
                                 <button
@@ -757,65 +734,6 @@ export function WardBedPanel({ beds, roles = [], notify, onBedsChanged }) {
 
               {tab === 'meds' && (
                 <div className="bed-chart-section stack-gap">
-                  <h3>Doctor prescriptions</h3>
-                  {(chart.active_rx_items || []).length === 0 ? (
-                    <div className="visit-empty">No prescription items on this admission.</div>
-                  ) : (
-                    <div className="rx-list">
-                      {chart.active_rx_items.map((it) => (
-                        <div key={it.line_key} className="rx-row">
-                          <div>
-                            <div className="rx-row-title">
-                              <strong>{it.name}</strong>
-                              {it.formLabel || it.form ? (
-                                <span className="rx-badge-form">{it.formLabel || it.form}</span>
-                              ) : null}
-                            </div>
-                            <div className="visit-queue-meta">
-                              {[
-                                [it.dose, it.doseUnit].filter(Boolean).join(' '),
-                                it.days ? `${it.days} days` : '',
-                                it.route,
-                                it.doctor_name ? `Dr ${it.doctor_name}` : '',
-                                fmtWhen(it.prescribed_at),
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </div>
-                          </div>
-                          {writeClinical && (
-                            <div className="mar-actions">
-                              {['GIVEN', 'HELD', 'REFUSED'].map((st) => (
-                                <button
-                                  key={st}
-                                  type="button"
-                                  className={`btn ${st === 'GIVEN' ? 'btn-primary' : 'btn-ghost'}`}
-                                  style={{ padding: '4px 8px', fontSize: '0.7rem' }}
-                                  disabled={busy}
-                                  onClick={() =>
-                                    post(
-                                      '/chart/medications/administer',
-                                      {
-                                        prescription_id: it.prescription_id,
-                                        drug_id: it.id || it.drug_id,
-                                        drug_name: it.name,
-                                        dose_given: [it.dose, it.doseUnit].filter(Boolean).join(' ') || '1',
-                                        status: st,
-                                      },
-                                      `Marked ${st.toLowerCase()}`
-                                    )
-                                  }
-                                >
-                                  {st === 'GIVEN' ? 'Give' : st === 'HELD' ? 'Hold' : 'Refuse'}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
                   <h3>PRN / one-off medicines</h3>
                   {(chart.prn_medications || []).length > 0 && (
                     <div className="rx-list">

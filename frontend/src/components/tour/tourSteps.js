@@ -105,7 +105,7 @@ const ALL_STEPS = [
   {
     id: 'store',
     title: 'Hospital Store',
-    body: 'Track linen and consumables stock, receive GRN, issue items to encounters, and monitor low-stock alerts. Bed Board and Pharmacy also write to this inventory ledger.',
+    body: 'Track linen and consumables stock, receive GRN, issue items to encounters, and monitor low-stock alerts. Bed Board also writes to this inventory ledger.',
     target: '[data-tour="tab-store"]',
     placement: 'right',
     tab: 'store',

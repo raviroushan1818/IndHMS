@@ -364,9 +364,9 @@ export function SettingsPage() {
             <span>Enable vital signs on OPD visit (Weight, Temp, Pulse, BP, SpO2)</span>
           </label>
 
-          <h3 style={{ marginBottom: 8 }}>Prescription letterhead</h3>
+          <h3 style={{ marginBottom: 8 }}>Hospital letterhead</h3>
           <p className="muted" style={{ marginTop: 0 }}>
-            Used on prescription PDFs (address, phone, timings, logo).
+            Used on printed PDFs such as referral letters (address, phone, timings, logo).
           </p>
           <Input
             label="Hospital address"

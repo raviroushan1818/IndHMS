@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { AlertBanner, humanizeHospitalError } from '../notify/NotifyContext';
 import { PdfViewerModal } from '../pdf/PdfViewer';
 import { TransferPatientModal } from './TransferPatientModal';
 import { groupVacantBedsByWardType } from '../../layouts/clinicalNav';
 import { formatVitalsRecorder } from './vitalsMeta';
-import { deriveTemplateFormSpec, emptyRxForm, mergeRxForm } from '../../utils/rxTemplateForm';
+import { PrescriptionPanel } from '../rx/PrescriptionPanel';
+import { VoiceTextarea } from '../voice/MicButton';
 import './visit.css';
 
 const EMPTY_VITALS = {
@@ -16,93 +17,6 @@ const EMPTY_VITALS = {
   bp_diastolic: '',
   spo2: '',
 };
-
-const SCHEDULE_KEYS = [
-  { key: 'morning', label: 'Morning' },
-  { key: 'noon', label: 'Noon' },
-  { key: 'evening', label: 'Evening' },
-  { key: 'night', label: 'Night' },
-  { key: 'alternate', label: 'Alternate Day' },
-  { key: 'local', label: 'Local Apply' },
-];
-
-const TIMING_LABELS = {
-  AFTER_MEAL: 'After meal',
-  BEFORE_MEAL: 'Before meal',
-  WITH_MEAL: 'With meal',
-  EMPTY_STOMACH: 'Empty stomach',
-};
-
-const DOSAGE_FORMS = [
-  { value: 'TABLET', label: 'Tablet', doseUnit: 'tab', route: 'Oral', qtyLabel: 'Nos', defaultDose: '1' },
-  { value: 'CAPSULE', label: 'Capsule', doseUnit: 'cap', route: 'Oral', qtyLabel: 'Nos', defaultDose: '1' },
-  { value: 'SYRUP', label: 'Syrup', doseUnit: 'ml', route: 'Oral', qtyLabel: 'Bottles', defaultDose: '5' },
-  { value: 'SUSPENSION', label: 'Suspension', doseUnit: 'ml', route: 'Oral', qtyLabel: 'Bottles', defaultDose: '5' },
-  { value: 'SACHET', label: 'Sachet', doseUnit: 'sachet', route: 'Oral', qtyLabel: 'Sachets', defaultDose: '1' },
-  { value: 'DROP', label: 'Drops', doseUnit: 'drops', route: 'Oral', qtyLabel: 'Bottles', defaultDose: '2' },
-  { value: 'INJECTION', label: 'Injection', doseUnit: 'ml', route: 'IM/IV', qtyLabel: 'Vials', defaultDose: '1' },
-  { value: 'OINTMENT', label: 'Ointment', doseUnit: 'apply', route: 'Topical', qtyLabel: 'Tubes', defaultDose: '1' },
-  { value: 'CREAM', label: 'Cream', doseUnit: 'apply', route: 'Topical', qtyLabel: 'Tubes', defaultDose: '1' },
-  { value: 'GEL', label: 'Gel', doseUnit: 'apply', route: 'Topical', qtyLabel: 'Tubes', defaultDose: '1' },
-  { value: 'INHALER', label: 'Inhaler', doseUnit: 'puff', route: 'Inhalation', qtyLabel: 'Nos', defaultDose: '2' },
-  { value: 'POWDER', label: 'Powder', doseUnit: 'g', route: 'Oral', qtyLabel: 'Packs', defaultDose: '1' },
-  { value: 'PATCH', label: 'Patch', doseUnit: 'patch', route: 'Transdermal', qtyLabel: 'Nos', defaultDose: '1' },
-  { value: 'OTHER', label: 'Other', doseUnit: 'unit', route: 'As directed', qtyLabel: 'Nos', defaultDose: '1' },
-];
-
-const DEFAULT_RX_DRAFT = {
-  query: '',
-  form: 'TABLET',
-  dose: '1',
-  doseUnit: 'tab',
-  route: 'Oral',
-  days: 5,
-  qty: 1,
-  timing: 'AFTER_MEAL',
-  instructions: '',
-  schedule: {
-    morning: true,
-    noon: false,
-    evening: false,
-    night: false,
-    alternate: false,
-    local: false,
-  },
-};
-
-function dosageFormMeta(value) {
-  return DOSAGE_FORMS.find((f) => f.value === value) || DOSAGE_FORMS[0];
-}
-
-function inferDosageForm(name, unit) {
-  const n = `${name || ''} ${unit || ''}`.toLowerCase();
-  if (/\bsachet/.test(n)) return 'SACHET';
-  if (/\bsyrup|\bsyp\b|\bsy\./.test(n)) return 'SYRUP';
-  if (/\bsusp|\bsuspension/.test(n)) return 'SUSPENSION';
-  if (/\bcapsule|\bcap\b|\bcaps\b/.test(n)) return 'CAPSULE';
-  if (/\binjection|\binj\b|\bvial|\bampoule|\bamp\b/.test(n)) return 'INJECTION';
-  if (/\bointment|\boint\b/.test(n)) return 'OINTMENT';
-  if (/\bcream\b/.test(n)) return 'CREAM';
-  if (/\bgel\b/.test(n)) return 'GEL';
-  if (/\binhaler|\bpuff\b|\bmdi\b/.test(n)) return 'INHALER';
-  if (/\bdrop|\bgtt\b|\beye drop|\bear drop/.test(n)) return 'DROP';
-  if (/\bpowder|\bpowd\b/.test(n)) return 'POWDER';
-  if (/\bpatch\b/.test(n)) return 'PATCH';
-  if (/\btab\b|\btablet|\bmg\b/.test(n)) return 'TABLET';
-  if (/\bml\b|\bbottle/.test(n)) return 'SYRUP';
-  return 'TABLET';
-}
-
-function applyFormToDraft(draft, formValue) {
-  const meta = dosageFormMeta(formValue);
-  return {
-    ...draft,
-    form: meta.value,
-    doseUnit: meta.doseUnit,
-    route: meta.route,
-    dose: draft.dose && String(draft.dose).trim() ? draft.dose : meta.defaultDose,
-  };
-}
 
 function customDiagnosisCode(label) {
   const slug = String(label || '')
@@ -116,18 +30,6 @@ function customDiagnosisCode(label) {
 
 function isCustomDiagnosis(d) {
   return Boolean(d?.custom) || String(d?.code || '').startsWith('CUSTOM-');
-}
-
-function scheduleSummary(schedule) {
-  if (!schedule || typeof schedule !== 'object') return '';
-  return SCHEDULE_KEYS.filter(({ key }) => schedule[key])
-    .map(({ label }) => label)
-    .join(', ');
-}
-
-function hasAnySchedule(schedule) {
-  if (!schedule || typeof schedule !== 'object') return false;
-  return Object.values(schedule).some(Boolean);
 }
 
 function ageFromDob(dob) {
@@ -163,10 +65,6 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
   const [diagnosisSuggestions, setDiagnosisSuggestions] = useState([]);
   const [clinicalNotes, setClinicalNotes] = useState('');
   const [followUpAt, setFollowUpAt] = useState('');
-  const [rxDraft, setRxDraft] = useState(() => ({ ...DEFAULT_RX_DRAFT }));
-  const [selectedMedicine, setSelectedMedicine] = useState(null);
-  const [drugSuggestions, setDrugSuggestions] = useState([]);
-  const [prescriptionItems, setPrescriptionItems] = useState([]);
   const [serviceDraft, setServiceDraft] = useState({ query: '', sessions: 1, amount: '' });
   const [serviceSuggestions, setServiceSuggestions] = useState([]);
   const [services, setServices] = useState([]);
@@ -181,16 +79,6 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
   const [dupWarning, setDupWarning] = useState(null);
   const [tempTest, setTempTest] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [lastPrescriptionId, setLastPrescriptionId] = useState('');
-  const [rxTemplates, setRxTemplates] = useState([]);
-  const [rxTemplateId, setRxTemplateId] = useState(() => {
-    try {
-      return sessionStorage.getItem('indhms.rxTemplateId') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [rxForm, setRxForm] = useState(() => emptyRxForm());
   const [pdf, setPdf] = useState({ open: false, path: '', title: '', filename: '' });
   const [referrals, setReferrals] = useState([]);
   const [referOpen, setReferOpen] = useState(false);
@@ -203,6 +91,7 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
   const [admitReferBedId, setAdmitReferBedId] = useState('');
   const [admitReferReason, setAdmitReferReason] = useState('');
   const [transferOpen, setTransferOpen] = useState(false);
+  const rxRef = useRef(null);
   const [referForm, setReferForm] = useState({
     destination_hospital: '',
     destination_department: '',
@@ -260,7 +149,6 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
           }))
         );
         setClinicalNotes(data.encounter?.clinical_notes || '');
-        setRxForm(mergeRxForm(data.encounter?.rx_form));
         setFollowUpAt(
           data.encounter?.follow_up_at
             ? new Date(data.encounter.follow_up_at).toISOString().slice(0, 10)
@@ -289,31 +177,6 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
         } catch {
           setReferrals([]);
         }
-        const latestRx = (data.prescriptions || [])[0];
-        if (latestRx?.items) {
-          setPrescriptionItems(
-            (Array.isArray(latestRx.items) ? latestRx.items : []).map((it) => ({
-              ...it,
-              id: it.id || it.drug_id || it.code,
-              quantity: it.quantity || it.qty || 1,
-              days: it.days != null ? it.days : it.defaultDays != null ? it.defaultDays : '',
-              form: it.form || inferDosageForm(it.name, it.unit),
-              dose: it.dose || '',
-              doseUnit: it.doseUnit || it.unit || '',
-              route: it.route || '',
-              instructions: it.instructions || '',
-              timing: it.timing || 'AFTER_MEAL',
-              schedule: it.schedule || {},
-            }))
-          );
-          if (latestRx.id) setLastPrescriptionId(latestRx.id);
-        } else {
-          setPrescriptionItems([]);
-          setLastPrescriptionId('');
-        }
-        setSelectedMedicine(null);
-        setRxDraft({ ...DEFAULT_RX_DRAFT });
-        setDrugSuggestions([]);
         if (
           data.encounter?.visit_status === 'WAITING' ||
           (data.encounter?.encounter_type === 'IPD' && data.encounter?.visit_status === 'COMPLETED')
@@ -342,53 +205,7 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
         setSpecialties(Array.isArray(tax?.specialties) ? tax.specialties : []);
       })
       .catch(() => {});
-    api('/api/prescription-templates')
-      .then((rows) => {
-        const list = Array.isArray(rows) ? rows.filter((t) => t.is_active !== false) : [];
-        setRxTemplates(list);
-        setRxTemplateId((cur) => {
-          if (cur && list.some((t) => t.id === cur)) return cur;
-          const def = list.find((t) => t.is_default) || list[0];
-          return def?.id || '';
-        });
-      })
-      .catch(() => setRxTemplates([]));
   }, [loadQueue]);
-
-  const selectedTemplate = useMemo(
-    () => rxTemplates.find((t) => t.id === rxTemplateId) || null,
-    [rxTemplates, rxTemplateId]
-  );
-  const templateFormSpec = useMemo(
-    () => deriveTemplateFormSpec(selectedTemplate?.layout),
-    [selectedTemplate]
-  );
-
-  const setTemplateChoice = (id) => {
-    setRxTemplateId(id);
-    try {
-      sessionStorage.setItem('indhms.rxTemplateId', id || '');
-    } catch {
-      /* ignore */
-    }
-  };
-
-  const patchRxForm = (patch) => {
-    setRxForm((prev) => ({ ...prev, ...patch }));
-  };
-
-  const patchHistory = (key, value) => {
-    setRxForm((prev) => ({ ...prev, history: { ...prev.history, [key]: value } }));
-  };
-
-  const patchFieldValue = (fieldId, value) => {
-    setRxForm((prev) => ({ ...prev, fields: { ...prev.fields, [fieldId]: value } }));
-  };
-
-  const prescriptionPdfPath = (prescriptionId) => {
-    const q = rxTemplateId ? `?template_id=${encodeURIComponent(rxTemplateId)}` : '';
-    return `/api/prescriptions/${prescriptionId}/pdf${q}`;
-  };
 
   useEffect(() => {
     if (!departmentFilter) return;
@@ -427,19 +244,6 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
     }, 200);
     return () => clearTimeout(t);
   }, [diagnosisQuery]);
-
-  useEffect(() => {
-    if (!rxDraft.query.trim()) {
-      setDrugSuggestions([]);
-      return undefined;
-    }
-    const t = setTimeout(() => {
-      api(`/api/drugs/suggest?q=${encodeURIComponent(rxDraft.query)}`)
-        .then(setDrugSuggestions)
-        .catch(() => setDrugSuggestions([]));
-    }, 200);
-    return () => clearTimeout(t);
-  }, [rxDraft.query]);
 
   useEffect(() => {
     if (!serviceDraft.query.trim()) {
@@ -529,10 +333,10 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
     [opdQueue]
   );
 
-  const saveDraft = async () => {
+  const saveDraft = async ({ silent = false } = {}) => {
     if (!selectedId) return;
     try {
-      setBusy(true);
+      if (!silent) setBusy(true);
       let savedVitals = null;
       if (vitalsEnabled) {
         savedVitals = await api(`/api/visits/${selectedId}/vitals`, {
@@ -545,30 +349,60 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
         body: JSON.stringify({
           clinical_notes: clinicalNotes,
           chief_complaint: complaints.map((c) => c.text || c.name).join('; '),
-          follow_up_at: followUpAt || null,
           complaints,
           diagnoses,
-          items: prescriptionItems,
-          rx_form: rxForm,
-          template_id: rxTemplateId || undefined,
         }),
       });
       setVisit({
         ...data,
         vitals: savedVitals || data.vitals,
       });
-      const latestRx = (data.prescriptions || [])[0];
-      if (latestRx?.id) setLastPrescriptionId(latestRx.id);
+      if (silent) return;
       notify.success(
         'Visit draft saved',
         savedVitals?.recorded_by_name
           ? `Draft saved. Vitals attributed to ${savedVitals.recorded_by_name}.`
-          : 'Complaints, diagnosis, notes, and medicines stored.'
+          : 'Complaints, diagnosis, and notes stored.'
       );
     } catch (e) {
+      if (silent) throw e;
       notify.error('Save failed', humanizeHospitalError(e));
     } finally {
-      setBusy(false);
+      if (!silent) setBusy(false);
+    }
+  };
+
+  /** Apply an AI-structured draft (scribe / structure notes) to the visit fields. */
+  const applyStructured = (s) => {
+    if (Array.isArray(s.complaints) && s.complaints.length) {
+      setComplaints((prev) => {
+        const have = new Set(prev.map((c) => (c.text || c.name || '').toLowerCase()));
+        return [...prev, ...s.complaints.filter((t) => t && !have.has(String(t).toLowerCase())).map((t) => ({ text: t, name: t }))];
+      });
+    }
+    if (Array.isArray(s.diagnoses) && s.diagnoses.length) {
+      setDiagnoses((prev) => {
+        const have = new Set(prev.map((d) => (d.label || d.name || '').toLowerCase()));
+        const add = s.diagnoses
+          .filter((d) => d?.label && !have.has(d.label.toLowerCase()))
+          .map((d) => {
+            const code = d.code && /^[A-Z]\d/.test(d.code) ? d.code : customDiagnosisCode(d.label);
+            return { code, name: d.label, label: d.label, custom: code.startsWith('CUSTOM-') };
+          });
+        return [...prev, ...add];
+      });
+    }
+    if (s.vitals && typeof s.vitals === 'object') {
+      setVitals((prev) => {
+        const next = { ...prev };
+        for (const [k, v] of Object.entries(s.vitals)) {
+          if (v != null && v !== '' && (prev[k] === '' || prev[k] == null) && k in prev) next[k] = v;
+        }
+        return next;
+      });
+    }
+    if (s.clinical_notes) {
+      setClinicalNotes((prev) => (prev?.trim() ? prev : s.clinical_notes));
     }
   };
 
@@ -607,104 +441,6 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
     ]);
     setDiagnosisQuery('');
     setDiagnosisSuggestions([]);
-  };
-
-  const selectMedicine = (drug) => {
-    if (!drug) return;
-    const form = inferDosageForm(drug.name, drug.unit);
-    const meta = dosageFormMeta(form);
-    setSelectedMedicine(drug);
-    setRxDraft((d) =>
-      applyFormToDraft(
-        {
-          ...d,
-          query: drug.name || '',
-          days: Number(drug.defaultDays) > 0 ? Number(drug.defaultDays) : d.days || 5,
-          qty: Number(d.qty) || 1,
-          dose: meta.defaultDose,
-        },
-        form
-      )
-    );
-    setDrugSuggestions([]);
-  };
-
-  const selectCustomMedicine = () => {
-    const name = rxDraft.query.trim();
-    if (!name) return;
-    const exact = drugSuggestions.find(
-      (d) =>
-        String(d.name || '').toLowerCase() === name.toLowerCase() ||
-        String(d.generic || '').toLowerCase() === name.toLowerCase()
-    );
-    if (exact) {
-      selectMedicine(exact);
-      return;
-    }
-    selectMedicine({
-      id: `custom:${crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`}`,
-      name,
-      generic: name,
-      custom: true,
-      source: 'custom',
-    });
-  };
-
-  const clearSelectedMedicine = () => {
-    setSelectedMedicine(null);
-    setRxDraft({ ...DEFAULT_RX_DRAFT });
-    setDrugSuggestions([]);
-  };
-
-  const setDosageForm = (formValue) => {
-    setRxDraft((d) => {
-      const next = applyFormToDraft(d, formValue);
-      const meta = dosageFormMeta(formValue);
-      return { ...next, dose: meta.defaultDose };
-    });
-  };
-
-  const addMedicineToPrescription = () => {
-    if (!selectedMedicine) return;
-    if (!hasAnySchedule(rxDraft.schedule)) {
-      notify.error('Choose timing', 'Select at least one schedule (Morning, Noon, etc.).');
-      return;
-    }
-    const days = Math.max(1, parseInt(rxDraft.days, 10) || 1);
-    const dose = String(rxDraft.dose || '').trim();
-    if (!dose) {
-      notify.error('Enter dose', 'Specify how much to take each time (e.g. 1 tab, 5 ml).');
-      return;
-    }
-    const schedule = { ...rxDraft.schedule };
-    const formMeta = dosageFormMeta(rxDraft.form);
-    const drug = selectedMedicine;
-    setPrescriptionItems((prev) => [
-      ...prev.filter((x) => x.id !== drug.id),
-      {
-        ...drug,
-        form: formMeta.value,
-        formLabel: formMeta.label,
-        dose,
-        doseUnit: rxDraft.doseUnit || formMeta.doseUnit,
-        route: rxDraft.route || formMeta.route,
-        days,
-        defaultDays: days,
-        quantity: Number(rxDraft.qty) || 1,
-        unit: formMeta.qtyLabel,
-        timing: rxDraft.timing,
-        schedule,
-        instructions: String(rxDraft.instructions || '').trim(),
-        frequency:
-          Object.entries(schedule)
-            .filter(([, on]) => on)
-            .map(([k]) => k)
-            .join(',') || drug.frequency,
-      },
-    ]);
-    setSelectedMedicine(null);
-    setRxDraft({ ...DEFAULT_RX_DRAFT });
-    setDrugSuggestions([]);
   };
 
   const addServiceFromSuggest = async (svc) => {
@@ -769,10 +505,10 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
       setDietQuery(order.diet_name || '');
       setDietSuggestions([]);
       notify.success(
-        'Diet prescribed',
+        'Diet saved',
         order.synced_to_ward
           ? 'Saved and synced to the ward care chart / kitchen plan.'
-          : 'Saved with this visit — included on the prescription PDF.'
+          : 'Saved with this visit.'
       );
     } catch (e) {
       notify.error('Could not assign diet', humanizeHospitalError(e));
@@ -966,30 +702,26 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
 
   const completeVisit = async () => {
     if (!selectedId) return;
-    const formFilled =
-      Object.values(rxForm.history || {}).some((v) => String(v || '').trim()) ||
-      Object.keys(rxForm.general_exam || {}).length > 0 ||
-      Object.values(rxForm.systemic || {}).some((v) => String(v || '').trim()) ||
-      String(rxForm.local_findings || '').trim() ||
-      Object.keys(rxForm.fields || {}).length > 0 ||
-      Object.values(rxForm.diagram_notes || {}).some((v) => String(v || '').trim());
     const hasClinical =
-      prescriptionItems.length ||
       services.length ||
       labOrders.length ||
       clinicalNotes.trim() ||
       complaints.length ||
-      diagnoses.length ||
-      formFilled;
+      diagnoses.length;
     if (!hasClinical) {
       notify.warning(
         'Add clinical content',
-        'Enter complaints, diagnosis, template fields, notes, medicines, services, or investigations before completing.'
+        'Enter complaints, diagnosis, notes, services, or investigations before completing.'
       );
       return;
     }
     try {
       setBusy(true);
+      try {
+        await rxRef.current?.saveDraft();
+      } catch {
+        /* Rx draft save errors are shown by the Rx panel */
+      }
       const res = await api(`/api/visits/${selectedId}/complete`, {
         method: 'POST',
         body: JSON.stringify({
@@ -997,27 +729,14 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
           chief_complaint: complaints.map((c) => c.text || c.name).join('; '),
           complaints,
           diagnoses,
-          items: prescriptionItems.length ? prescriptionItems : undefined,
-          follow_up_at: followUpAt || null,
           vitals: vitalsEnabled ? vitals : undefined,
-          template_id: rxTemplateId || undefined,
-          rx_form: rxForm,
           uhid: patient?.uhid,
         }),
       });
-      if (res.prescriptionId) setLastPrescriptionId(res.prescriptionId);
       setVisit(res.visit);
       notify.success(res.message || 'Visit completed');
       await loadQueue();
       onVisitCompleted?.();
-      if (res.prescriptionId) {
-        setPdf({
-          open: true,
-          path: prescriptionPdfPath(res.prescriptionId),
-          title: 'Prescription',
-          filename: `prescription-${patient?.uhid || 'prescription'}.pdf`,
-        });
-      }
     } catch (e) {
       notify.error('Could not complete visit', humanizeHospitalError(e));
     } finally {
@@ -1031,7 +750,7 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
         <div>
           <h2>Doctor Station</h2>
           <p>
-            OPD queue plus admitted ward patients — vitals, diagnosis, prescription, diet, and ward
+            OPD queue plus admitted ward patients — vitals, diagnosis, diet, and ward
             visit notes.
           </p>
         </div>
@@ -1179,23 +898,6 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
                   )}
                 </div>
                 <div className="visit-patient-bar-actions">
-                  {rxTemplates.length > 0 && (
-                    <label className="visit-rx-template">
-                      <span>Rx template</span>
-                      <select
-                        className="form-select"
-                        value={rxTemplateId}
-                        onChange={(e) => setTemplateChoice(e.target.value)}
-                      >
-                        {rxTemplates.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                            {t.is_default ? ' (default)' : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
                   <span className={statusClass(patient.visit_status)}>{patient.visit_status}</span>
                 </div>
               </div>
@@ -1228,199 +930,6 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
                       </label>
                     ))}
                   </div>
-                </section>
-              )}
-
-              {templateFormSpec.hasAny && (
-                <section className="visit-section rx-template-form">
-                  <h3>
-                    Template clinical fields{' '}
-                    <span className="muted">
-                      ({selectedTemplate?.name || 'Rx template'} — prints on prescription)
-                    </span>
-                  </h3>
-
-                  {templateFormSpec.generalExam && (
-                    <div className="rx-form-block">
-                      <div className="rx-form-block-title">{templateFormSpec.generalExam.label}</div>
-                      <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
-                        {templateFormSpec.generalExam.items.map((item) => (
-                          <label key={item} className="row" style={{ gap: 6 }}>
-                            <input
-                              type="checkbox"
-                              checked={rxForm.general_exam?.[item] === true}
-                              onChange={(e) =>
-                                patchRxForm({
-                                  general_exam: {
-                                    ...rxForm.general_exam,
-                                    [item]: e.target.checked,
-                                  },
-                                })
-                              }
-                            />
-                            {item}
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {templateFormSpec.history.length > 0 && (
-                    <div className="rx-form-block">
-                      <div className="rx-form-block-title">Clinical history</div>
-                      <div className="rx-form-grid">
-                        {templateFormSpec.history.map((h) => (
-                          <label key={h.key} className="stack" style={{ gap: 4 }}>
-                            <span>{h.label}</span>
-                            <textarea
-                              className="form-input"
-                              rows={2}
-                              value={rxForm.history?.[h.key] || ''}
-                              onChange={(e) => patchHistory(h.key, e.target.value)}
-                              placeholder="Enter to print on Rx (leave blank for ruled lines)"
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {templateFormSpec.systemic && (
-                    <div className="rx-form-block">
-                      <div className="rx-form-block-title">{templateFormSpec.systemic.label}</div>
-                      <div className="rx-form-grid">
-                        {templateFormSpec.systemic.systems.map((sys) => (
-                          <label key={sys} className="stack" style={{ gap: 4 }}>
-                            <span>{sys}</span>
-                            <input
-                              className="form-input"
-                              value={rxForm.systemic?.[sys] || ''}
-                              onChange={(e) =>
-                                patchRxForm({
-                                  systemic: { ...rxForm.systemic, [sys]: e.target.value },
-                                })
-                              }
-                              placeholder="e.g. NAD / S1S2 normal"
-                            />
-                          </label>
-                        ))}
-                      </div>
-                      {templateFormSpec.systemic.showLocal && (
-                        <label className="stack" style={{ gap: 4, marginTop: 8 }}>
-                          <span>{templateFormSpec.systemic.localLabel}</span>
-                          <textarea
-                            className="form-input"
-                            rows={2}
-                            value={rxForm.local_findings || ''}
-                            onChange={(e) => patchRxForm({ local_findings: e.target.value })}
-                          />
-                        </label>
-                      )}
-                    </div>
-                  )}
-
-                  {templateFormSpec.customSections.map((sec) => (
-                    <div key={sec.id} className="rx-form-block">
-                      <div className="rx-form-block-title">{sec.label}</div>
-                      <div className={sec.columns === 2 ? 'rx-form-grid' : 'stack'} style={{ gap: 8 }}>
-                        {sec.fields.map((f) =>
-                          f.kind === 'checkbox' ? (
-                            <label key={f.id} className="row" style={{ gap: 6 }}>
-                              <input
-                                type="checkbox"
-                                checked={rxForm.fields?.[f.id] === true}
-                                onChange={(e) => patchFieldValue(f.id, e.target.checked)}
-                              />
-                              {f.label}
-                              {f.required ? ' *' : ''}
-                            </label>
-                          ) : f.kind === 'lines' ? (
-                            <label key={f.id} className="stack" style={{ gap: 4 }}>
-                              <span>
-                                {f.label}
-                                {f.required ? ' *' : ''}
-                              </span>
-                              <textarea
-                                className="form-input"
-                                rows={Math.min(4, Math.max(2, Number(f.lines) || 2))}
-                                value={rxForm.fields?.[f.id] || ''}
-                                onChange={(e) => patchFieldValue(f.id, e.target.value)}
-                              />
-                            </label>
-                          ) : (
-                            <label key={f.id} className="stack" style={{ gap: 4 }}>
-                              <span>
-                                {f.label}
-                                {f.required ? ' *' : ''}
-                              </span>
-                              <input
-                                className="form-input"
-                                value={rxForm.fields?.[f.id] || ''}
-                                onChange={(e) => patchFieldValue(f.id, e.target.value)}
-                              />
-                            </label>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  ))}
-
-                  {templateFormSpec.extras.map((ex, i) => (
-                    <div key={`ex-${i}`} className="rx-form-block">
-                      <div className="rx-form-block-title">Extra — {ex.sectionLabel}</div>
-                      <div className="stack" style={{ gap: 8 }}>
-                        {ex.fields.map((f) =>
-                          f.kind === 'checkbox' ? (
-                            <label key={f.id} className="row" style={{ gap: 6 }}>
-                              <input
-                                type="checkbox"
-                                checked={rxForm.fields?.[f.id] === true}
-                                onChange={(e) => patchFieldValue(f.id, e.target.checked)}
-                              />
-                              {f.label}
-                            </label>
-                          ) : f.kind === 'lines' ? (
-                            <label key={f.id} className="stack" style={{ gap: 4 }}>
-                              <span>{f.label}</span>
-                              <textarea
-                                className="form-input"
-                                rows={2}
-                                value={rxForm.fields?.[f.id] || ''}
-                                onChange={(e) => patchFieldValue(f.id, e.target.value)}
-                              />
-                            </label>
-                          ) : (
-                            <label key={f.id} className="stack" style={{ gap: 4 }}>
-                              <span>{f.label}</span>
-                              <input
-                                className="form-input"
-                                value={rxForm.fields?.[f.id] || ''}
-                                onChange={(e) => patchFieldValue(f.id, e.target.value)}
-                              />
-                            </label>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  ))}
-
-                  {templateFormSpec.diagrams.map((d) => (
-                    <div key={d.id} className="rx-form-block">
-                      <div className="rx-form-block-title">{d.label} notes</div>
-                      {d.caption ? <p className="muted" style={{ margin: '0 0 6px' }}>{d.caption}</p> : null}
-                      <textarea
-                        className="form-input"
-                        rows={2}
-                        value={rxForm.diagram_notes?.[d.id] || ''}
-                        onChange={(e) =>
-                          patchRxForm({
-                            diagram_notes: { ...rxForm.diagram_notes, [d.id]: e.target.value },
-                          })
-                        }
-                        placeholder="Findings / notes for diagram on Rx"
-                      />
-                    </div>
-                  ))}
                 </section>
               )}
 
@@ -1537,292 +1046,34 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
 
               <section className="visit-section">
                 <h3>Clinical notes</h3>
-                <textarea
-                  className="form-textarea"
-                  rows={3}
+                <VoiceTextarea
+                  rows={4}
                   value={clinicalNotes}
-                  onChange={(e) => setClinicalNotes(e.target.value)}
-                  placeholder="Examination findings, advice, counselling notes"
+                  onChange={setClinicalNotes}
+                  placeholder="Dictate or type the consultation — then use “Structure my notes” in the prescription to fill the case sheet."
                 />
-                <div className="form-group" style={{ marginTop: 12, marginBottom: 0 }}>
-                  <label>Follow-up date</label>
-                  <input
-                    type="date"
-                    className="form-input"
-                    value={followUpAt}
-                    onChange={(e) => setFollowUpAt(e.target.value)}
-                  />
-                </div>
               </section>
 
-              <section className="visit-section" style={{ position: 'relative' }}>
-                <h3>Medicines (prescription)</h3>
-                <div className="rx-composer-stack">
-                  <div className="rx-search-row">
-                    <input
-                      className="form-input"
-                      placeholder="Search in-house medicine or type a custom name…"
-                      value={rxDraft.query}
-                      onChange={(e) => {
-                        setRxDraft({ ...rxDraft, query: e.target.value });
-                        if (selectedMedicine && e.target.value !== selectedMedicine.name) {
-                          setSelectedMedicine(null);
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && rxDraft.query.trim()) {
-                          e.preventDefault();
-                          selectCustomMedicine();
-                        }
-                      }}
-                    />
-                  </div>
-                  {drugSuggestions.length > 0 && !selectedMedicine && (
-                    <ul className="suggestions-list rx-suggest-list">
-                      {drugSuggestions.map((d) => (
-                        <li
-                          key={d.id}
-                          className="suggestion-item"
-                          onClick={() => selectMedicine(d)}
-                        >
-                          <strong>{d.name}</strong> ({d.generic})
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {rxDraft.query.trim() && !selectedMedicine ? (
-                    <button
-                      type="button"
-                      className="rx-custom-link"
-                      onClick={selectCustomMedicine}
-                    >
-                      Use custom medicine: “{rxDraft.query.trim()}”
-                    </button>
-                  ) : null}
-
-                  {selectedMedicine ? (
-                    <div className="rx-selected">
-                      <div>
-                        <span className="rx-selected-label">Selected</span>
-                        <strong>{selectedMedicine.name}</strong>
-                        {selectedMedicine.custom || String(selectedMedicine.id || '').startsWith('custom:') ? (
-                          <span className="rx-badge-custom">Custom</span>
-                        ) : selectedMedicine.generic &&
-                          selectedMedicine.generic !== selectedMedicine.name ? (
-                          <span className="rx-selected-meta">({selectedMedicine.generic})</span>
-                        ) : null}
-                      </div>
-                      <button type="button" className="btn btn-ghost rx-clear-btn" onClick={clearSelectedMedicine}>
-                        Clear
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="rx-hint">
-                      Select a medicine, choose form (tablet / syrup / sachet…), dose, days, and schedule — then add.
-                    </p>
-                  )}
-
-                  <div className="rx-details-grid">
-                    <label className="rx-field">
-                      <span>Form</span>
-                      <select
-                        className="form-select"
-                        value={rxDraft.form}
-                        onChange={(e) => setDosageForm(e.target.value)}
-                      >
-                        {DOSAGE_FORMS.map((f) => (
-                          <option key={f.value} value={f.value}>
-                            {f.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="rx-field">
-                      <span>Dose</span>
-                      <div className="rx-dose-combo">
-                        <input
-                          className="form-input"
-                          type="text"
-                          inputMode="decimal"
-                          placeholder={dosageFormMeta(rxDraft.form).defaultDose}
-                          value={rxDraft.dose}
-                          onChange={(e) => setRxDraft({ ...rxDraft, dose: e.target.value })}
-                        />
-                        <select
-                          className="form-select"
-                          value={rxDraft.doseUnit}
-                          onChange={(e) => setRxDraft({ ...rxDraft, doseUnit: e.target.value })}
-                          title="Dose unit"
-                        >
-                          {[
-                            dosageFormMeta(rxDraft.form).doseUnit,
-                            'tab',
-                            'cap',
-                            'ml',
-                            'sachet',
-                            'drops',
-                            'puff',
-                            'g',
-                            'mg',
-                            'apply',
-                            'unit',
-                          ]
-                            .filter((u, i, arr) => arr.indexOf(u) === i)
-                            .map((u) => (
-                              <option key={u} value={u}>
-                                {u}
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                    </label>
-                    <label className="rx-field">
-                      <span>Days</span>
-                      <input
-                        className="form-input"
-                        type="number"
-                        min="1"
-                        max="365"
-                        value={rxDraft.days}
-                        onChange={(e) => setRxDraft({ ...rxDraft, days: e.target.value })}
-                      />
-                    </label>
-                    <label className="rx-field">
-                      <span>Dispense qty</span>
-                      <input
-                        className="form-input"
-                        type="number"
-                        min="1"
-                        value={rxDraft.qty}
-                        onChange={(e) => setRxDraft({ ...rxDraft, qty: e.target.value })}
-                        title={`Quantity to dispense (${dosageFormMeta(rxDraft.form).qtyLabel})`}
-                      />
-                    </label>
-                    <label className="rx-field">
-                      <span>Route</span>
-                      <select
-                        className="form-select"
-                        value={rxDraft.route}
-                        onChange={(e) => setRxDraft({ ...rxDraft, route: e.target.value })}
-                      >
-                        {['Oral', 'Topical', 'IM/IV', 'Inhalation', 'Transdermal', 'Sublingual', 'Rectal', 'As directed']
-                          .concat(rxDraft.route && !['Oral', 'Topical', 'IM/IV', 'Inhalation', 'Transdermal', 'Sublingual', 'Rectal', 'As directed'].includes(rxDraft.route) ? [rxDraft.route] : [])
-                          .map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <label className="rx-field">
-                      <span>Meal timing</span>
-                      <select
-                        className="form-select"
-                        value={rxDraft.timing}
-                        onChange={(e) => setRxDraft({ ...rxDraft, timing: e.target.value })}
-                      >
-                        <option value="AFTER_MEAL">After Meal</option>
-                        <option value="BEFORE_MEAL">Before Meal</option>
-                        <option value="WITH_MEAL">With Meal</option>
-                        <option value="EMPTY_STOMACH">Empty Stomach</option>
-                      </select>
-                    </label>
-                  </div>
-
-                  <div className="schedule-toggles">
-                    {SCHEDULE_KEYS.map(({ key, label }) => (
-                      <button
-                        key={key}
-                        type="button"
-                        className={`schedule-btn ${rxDraft.schedule[key] ? 'on' : ''}`}
-                        onClick={() =>
-                          setRxDraft({
-                            ...rxDraft,
-                            schedule: { ...rxDraft.schedule, [key]: !rxDraft.schedule[key] },
-                          })
-                        }
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <label className="rx-field">
-                    <span>Special instructions (optional)</span>
-                    <input
-                      className="form-input"
-                      placeholder="e.g. shake well, take with water, apply thin layer…"
-                      value={rxDraft.instructions}
-                      onChange={(e) => setRxDraft({ ...rxDraft, instructions: e.target.value })}
-                    />
-                  </label>
-
-                  <button
-                    type="button"
-                    className="btn btn-primary rx-add-btn"
-                    disabled={!selectedMedicine || !hasAnySchedule(rxDraft.schedule)}
-                    onClick={addMedicineToPrescription}
-                  >
-                    Add to prescription
-                  </button>
-                </div>
-
-                <div className="rx-list">
-                  {prescriptionItems.length === 0 ? (
-                    <div className="visit-empty">No medicines added yet</div>
-                  ) : (
-                    prescriptionItems.map((item) => {
-                      const sched = scheduleSummary(item.schedule);
-                      const custom =
-                        item.custom || String(item.id || item.source || '').startsWith('custom');
-                      const formLabel =
-                        item.formLabel || dosageFormMeta(item.form || inferDosageForm(item.name, item.unit)).label;
-                      const doseText = [item.dose, item.doseUnit].filter(Boolean).join(' ');
-                      return (
-                        <div key={item.id} className="rx-row">
-                          <div>
-                            <div className="rx-row-title">
-                              <strong>{item.name}</strong>
-                              <span className="rx-badge-form">{formLabel}</span>
-                              {custom ? <span className="rx-badge-custom">Custom</span> : null}
-                            </div>
-                            <div className="visit-queue-meta">
-                              {doseText ? `${doseText}` : 'Dose —'}
-                              {item.days ? ` · ${item.days} day${Number(item.days) === 1 ? '' : 's'}` : ''}
-                              {item.route ? ` · ${item.route}` : ''}
-                              {' · '}
-                              {TIMING_LABELS[item.timing] || item.timing || 'After meal'}
-                              {sched ? ` · ${sched}` : ''}
-                              {item.quantity ? ` · Dispense ${item.quantity}` : ''}
-                              {item.unit ? ` ${item.unit}` : ''}
-                            </div>
-                            {item.instructions ? (
-                              <div className="rx-row-note">{item.instructions}</div>
-                            ) : null}
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn-danger"
-                            style={{ padding: '4px 8px', fontSize: '0.75rem' }}
-                            onClick={() =>
-                              setPrescriptionItems(prescriptionItems.filter((x) => x.id !== item.id))
-                            }
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </section>
+              <PrescriptionPanel
+                ref={rxRef}
+                encounterId={selectedId}
+                encounter={patient}
+                vitals={vitals}
+                complaints={complaints}
+                diagnoses={diagnoses}
+                clinicalNotes={clinicalNotes}
+                notify={notify}
+                onBeforeSign={() => saveDraft({ silent: true })}
+                onApplyStructured={applyStructured}
+                onAddDiagnosis={addDiagnosisFromCatalogue}
+              />
 
               <section className="visit-section diet-section" style={{ position: 'relative' }}>
                 <h3>Diet advice</h3>
                 <p className="rx-hint">
                   {isWardPatient
-                    ? 'Prescribe from the hospital diet catalogue. Assignment syncs to the ward care chart for nursing / kitchen.'
-                    : 'Prescribe diet advice for this OPD visit — printed on the prescription PDF with medicines.'}
+                    ? 'Choose from the hospital diet catalogue. Assignment syncs to the ward care chart for nursing / kitchen.'
+                    : 'Diet advice for this OPD visit — saved with the visit record.'}
                 </p>
                 {dietOrder && (
                   <div className="diet-current-card">
@@ -1838,7 +1089,7 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
                       <div className="visit-queue-meta">
                         {isWardPatient || dietOrder.synced_to_ward
                           ? 'Synced with ward diet plan'
-                          : 'Linked to this prescription'}
+                          : 'Linked to this visit'}
                       </div>
                     </div>
                     <button
@@ -1941,7 +1192,7 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
                     disabled={busy || (!selectedDiet && !dietQuery.trim())}
                     onClick={assignDiet}
                   >
-                    {isWardPatient ? 'Assign diet to ward' : 'Add diet to prescription'}
+                    {isWardPatient ? 'Assign diet to ward' : 'Add diet to visit'}
                   </button>
                 </div>
               </section>
@@ -2096,25 +1347,9 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
                 </button>
                 <button type="button" className="btn btn-success" disabled={busy} onClick={completeVisit}>
                   {patient?.encounter_type === 'IPD'
-                    ? 'Save ward visit & Rx'
+                    ? 'Save ward visit'
                     : 'Sign & complete visit'}
                 </button>
-                {lastPrescriptionId && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() =>
-                      setPdf({
-                        open: true,
-                        path: prescriptionPdfPath(lastPrescriptionId),
-                        title: 'Prescription',
-                        filename: 'prescription.pdf',
-                      })
-                    }
-                  >
-                    View prescription PDF
-                  </button>
-                )}
               </div>
 
               {referrals.length > 0 && (
@@ -2220,21 +1455,6 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
                     {visit.last_visit.diagnoses.map((d) => d.label || d.code).join(', ')}
                   </p>
                 )}
-                {Array.isArray(visit.last_visit.prescriptions) &&
-                  visit.last_visit.prescriptions[0]?.items && (
-                    <p>
-                      <strong>Medicines:</strong>{' '}
-                      {(visit.last_visit.prescriptions[0].items || [])
-                        .map((i) => {
-                          const dose = [i.dose, i.doseUnit].filter(Boolean).join(' ');
-                          const days = i.days || i.defaultDays;
-                          return [i.name, dose, days ? `${days}d` : ''].filter(Boolean).join(' ');
-                        })
-                        .filter(Boolean)
-                        .slice(0, 5)
-                        .join(', ') || '—'}
-                    </p>
-                  )}
               </div>
             )}
           </div>

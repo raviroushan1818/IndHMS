@@ -285,7 +285,7 @@ export function MedicalRecordsPanel({ notify }) {
                         </div>
                       )}
                       <div className="visit-queue-meta">
-                        {v.prescription_count || 0} prescription(s) · {v.lab_count || 0} lab(s) ·{' '}
+                        {v.lab_count || 0} lab(s) ·{' '}
                         {v.service_count || 0} service(s) · Bill {formatINR(v.total_amount || 0)}
                       </div>
                     </div>
@@ -418,61 +418,6 @@ export function MedicalRecordsPanel({ notify }) {
                   <p style={{ color: 'var(--text-secondary)', whiteSpace: 'pre-wrap' }}>
                     {visitDetail.encounter.clinical_notes || '—'}
                   </p>
-                </section>
-
-                <section className="visit-section">
-                  <h3>Medicines / prescriptions</h3>
-                  {(visitDetail.prescriptions || []).length === 0 ? (
-                    <div className="visit-empty">No prescriptions</div>
-                  ) : (
-                    visitDetail.prescriptions.map((pr) => (
-                      <div key={pr.id} className="rx-list" style={{ marginBottom: 12 }}>
-                        <div className="visit-queue-meta" style={{ marginBottom: 6 }}>
-                          {fmtWhen(pr.created_at)} · {pr.status}
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            style={{ marginLeft: 8, padding: '2px 8px', fontSize: '0.72rem' }}
-                            onClick={() =>
-                              openPdf(
-                                `/api/prescriptions/${pr.id}/pdf`,
-                                'Prescription',
-                                `prescription-${visitDetail.patient.uhid}.pdf`
-                              )
-                            }
-                          >
-                            View PDF
-                          </button>
-                        </div>
-                        {(Array.isArray(pr.items) ? pr.items : []).map((it) => (
-                          <div key={it.id || it.name} className="rx-row">
-                            <div>
-                              <strong>{it.name}</strong>
-                              <div className="visit-queue-meta">
-                                {[
-                                  it.formLabel || it.form,
-                                  [it.dose, it.doseUnit].filter(Boolean).join(' '),
-                                  it.days || it.defaultDays
-                                    ? `${it.days || it.defaultDays} day(s)`
-                                    : '',
-                                  it.route,
-                                  it.timing
-                                    ? String(it.timing).replace(/_/g, ' ').toLowerCase()
-                                    : '',
-                                  it.quantity || it.qty ? `Dispense ${it.quantity || it.qty}` : '',
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </div>
-                              {it.instructions ? (
-                                <div className="rx-row-note">{it.instructions}</div>
-                              ) : null}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ))
-                  )}
                 </section>
 
                 <section className="visit-section">

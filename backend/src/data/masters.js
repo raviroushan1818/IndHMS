@@ -109,6 +109,31 @@ const MASTER_COMPLAINTS = [
   { code: 'cold', name: 'Common Cold / Runny Nose' },
 ];
 
+/** Classes/schedules for the original ward formulary rows (used by Rx safety checks). */
+const LEGACY_DRUG_META = {
+  'aspirin-150': { drugClass: 'ANTIPLATELET', schedule: 'OTC', form: 'TAB', strength: '150 mg' },
+  'heparin-5000': { drugClass: 'ANTICOAGULANT', schedule: 'H', form: 'INJ', strength: '5000 IU' },
+  'pcm-650': { drugClass: 'ANALGESIC_PARACETAMOL', schedule: 'OTC', form: 'TAB', strength: '650 mg', mg: 650, maxMgPerDay: 4000 },
+  'amox-500': { drugClass: 'PENICILLIN', schedule: 'H', form: 'CAP', strength: '500 mg' },
+  'atorva-20': { drugClass: 'STATIN', schedule: 'H', form: 'TAB', strength: '20 mg' },
+  'pantocid-40': { drugClass: 'PPI', schedule: 'H', form: 'TAB', strength: '40 mg' },
+  'metformin-500': { drugClass: 'BIGUANIDE', schedule: 'H', form: 'TAB', strength: '500 mg' },
+  'amlodipine-5': { drugClass: 'CCB', schedule: 'H', form: 'TAB', strength: '5 mg' },
+  'ondansetron-4': { drugClass: 'ANTIEMETIC', schedule: 'H', form: 'TAB', strength: '4 mg' },
+  'ns-500': { drugClass: 'IV_FLUID', schedule: 'H', form: 'IV', strength: '500 ml' },
+  'rl-500': { drugClass: 'IV_FLUID', schedule: 'H', form: 'IV', strength: '500 ml' },
+  'ceftriaxone-1g': { drugClass: 'CEPHALOSPORIN', schedule: 'H', form: 'INJ', strength: '1 g' },
+  'azithro-500': { drugClass: 'MACROLIDE', schedule: 'H', form: 'TAB', strength: '500 mg' },
+  ors: { drugClass: 'ORS', schedule: 'OTC', form: 'SACHET', strength: '21 g' },
+  'insulin-r': { drugClass: 'INSULIN', schedule: 'H', form: 'INJ', strength: '40 IU/ml' },
+};
+for (const d of MASTER_DRUGS) Object.assign(d, LEGACY_DRUG_META[d.id] || {});
+{
+  const { DRUG_CATALOG } = require('./drugCatalog');
+  const seen = new Set(MASTER_DRUGS.map((d) => d.id));
+  for (const d of DRUG_CATALOG) if (!seen.has(d.id)) MASTER_DRUGS.push(d);
+}
+
 module.exports = {
   MASTER_DRUGS,
   MASTER_DIAGNOSES,

@@ -228,7 +228,6 @@ router.get(
       tariffs: map,
       labels: {
         lab_default: 'Default lab test (INR) when item has no price',
-        prescription_base: 'Prescription writing / pharmacy base fee (INR)',
         medicine_default: 'Default medicine unit price (INR)',
         equipment_default: 'Default equipment / consumable price (INR)',
         opd_consult: 'Default OPD consultation fee (INR)',

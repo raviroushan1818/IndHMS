@@ -23,12 +23,7 @@ const MODULES = [
   {
     id: 'clinical',
     title: 'Doctor new visit',
-    copy: 'Structured consults, prescriptions, investigations, referrals, and printable clinical documents without leaving the visit desk.',
-  },
-  {
-    id: 'pharmacy',
-    title: 'Pharmacy',
-    copy: 'Formulary-aware dispensing tied to the visit, so medicines leave the counter with a clear clinical trail.',
+    copy: 'Structured consults, investigations, referrals, and printable clinical documents without leaving the visit desk.',
   },
   {
     id: 'lab',
@@ -46,7 +41,7 @@ const JOURNEY = [
   { title: 'Appointment', detail: 'Book and track arrivals' },
   { title: 'Check-in', detail: 'Create the encounter' },
   { title: 'Consult', detail: 'Document the visit' },
-  { title: 'Pharmacy / Lab', detail: 'Fulfil orders' },
+  { title: 'Lab', detail: 'Fulfil orders' },
   { title: 'Billing', detail: 'Invoice & collect' },
   { title: 'Discharge', detail: 'Close the stay' },
 ];
@@ -54,9 +49,8 @@ const JOURNEY = [
 const ROLES = [
   { role: 'Reception', focus: 'Registration, admissions, billing handoff' },
   { role: 'Nurse', focus: 'Vitals, ward care, bed transfers' },
-  { role: 'Doctor', focus: 'Visits, prescriptions, labs, referrals' },
+  { role: 'Doctor', focus: 'Visits, labs, referrals' },
   { role: 'Lab', focus: 'Orders, results, report PDFs' },
-  { role: 'Pharmacy', focus: 'Dispense against visit orders' },
   { role: 'Billing', focus: 'Invoices, receipts, outstanding dues' },
   { role: 'Admin', focus: 'Staff, masters, tariffs, settings' },
 ];
@@ -64,7 +58,7 @@ const ROLES = [
 const OUTCOMES = [
   {
     title: 'One patient context',
-    copy: 'Registration, beds, visits, pharmacy, lab, and billing share the same admission — less retyping, fewer mismatches.',
+    copy: 'Registration, beds, visits, lab, and billing share the same admission — less retyping, fewer mismatches.',
   },
   {
     title: 'Role-right screens',
@@ -76,7 +70,7 @@ const OUTCOMES = [
   },
   {
     title: 'Documents that travel',
-    copy: 'Prescriptions, lab reports, and referral letters as PDFs your teams can print or share with confidence.',
+    copy: 'Lab reports and referral letters as PDFs your teams can print or share with confidence.',
   },
 ];
 
@@ -197,7 +191,7 @@ export function LandingPage() {
               <p className="lp-brand-mark">IndHMS</p>
               <h1 id="lp-hero-heading">Hospital Management Suite for Indian care teams</h1>
               <p className="lp-hero-lede">
-                UHID & ABHA registration, wards, clinical visits, pharmacy, pathology, GST billing, and
+                UHID & ABHA registration, wards, clinical visits, pathology, GST billing, and
                 discharge — one suite from Indian Software Services Pvt. Ltd.
               </p>
               <div className="lp-hero-cta">
@@ -332,7 +326,7 @@ export function LandingPage() {
           <p className="lp-eyebrow">Teams</p>
           <h2 id="roles-heading">Role-aware workspaces, one hospital record</h2>
           <p className="lp-section-lede">
-            Reception, nursing, doctors, lab, pharmacy, billing, and administrators collaborate on the same
+            Reception, nursing, doctors, lab, billing, and administrators collaborate on the same
             encounter — with permissions that match their job.
           </p>
           <div className="lp-roles">

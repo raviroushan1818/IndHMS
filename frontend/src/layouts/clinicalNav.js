@@ -12,16 +12,16 @@ export const ROLE_TABS = {
     'lab',
     'billing',
     'discharge',
-    'pharmacy',
+    'ot',
     'store',
     'records',
   ],
   reception: ['frontdesk', 'wards', 'billing', 'discharge'],
-  doctor: ['doctor', 'wards', 'lab', 'records', 'discharge'],
-  nurse: ['wards', 'vitals', 'lab', 'pharmacy', 'store'],
+  doctor: ['doctor', 'wards', 'ot', 'lab', 'records', 'discharge'],
+  nurse: ['wards', 'vitals', 'ot', 'lab', 'store'],
   lab: ['lab', 'records'],
-  billing: ['billing', 'discharge', 'frontdesk', 'records'],
-  pharmacy: ['pharmacy', 'store'],
+  billing: ['billing', 'discharge', 'frontdesk', 'ot', 'records'],
+  pharmacy: ['store'],
   store: ['store'],
 };
 
@@ -31,7 +31,7 @@ export const DEFAULT_HOME = {
   doctor: 'doctor',
   nurse: 'wards',
   lab: 'lab',
-  pharmacy: 'pharmacy',
+  pharmacy: 'store',
   store: 'store',
   billing: 'billing',
   hospital_admin: 'wards',
@@ -49,8 +49,8 @@ export const LEGACY_TAB_MAP = {
 export const NAV_GROUPS = [
   { id: 'access', label: 'Patient Access', modules: ['frontdesk'] },
   { id: 'care', label: 'Care Settings', modules: ['wards'] },
-  { id: 'clinical', label: 'Clinical Work', modules: ['doctor', 'vitals'] },
-  { id: 'ancillary', label: 'Ancillary', modules: ['lab', 'pharmacy', 'store', 'records'] },
+  { id: 'clinical', label: 'Clinical Work', modules: ['doctor', 'vitals', 'ot'] },
+  { id: 'ancillary', label: 'Ancillary', modules: ['lab', 'store', 'records'] },
   { id: 'exit', label: 'Revenue & Exit', modules: ['billing', 'discharge'] },
 ];
 
@@ -59,11 +59,11 @@ export const CLINICAL_MODULE_META = [
   { id: 'wards', label: 'Bed Board', tour: 'tab-wards' },
   { id: 'vitals', label: 'Vitals', tour: 'tab-vitals' },
   { id: 'doctor', label: 'Doctor Station', tour: 'tab-doctor' },
+  { id: 'ot', label: 'Operation Theatre', tour: 'tab-ot' },
   { id: 'records', label: 'Medical Records', tour: 'tab-records' },
   { id: 'lab', label: 'Lab Desk (LIS)', tour: 'tab-lab' },
   { id: 'billing', label: 'Billing', tour: 'tab-billing' },
   { id: 'discharge', label: 'Discharge', tour: 'tab-discharge' },
-  { id: 'pharmacy', label: 'Pharmacy', tour: 'tab-pharmacy' },
   { id: 'store', label: 'Hospital Store', tour: 'tab-store' },
 ];
 

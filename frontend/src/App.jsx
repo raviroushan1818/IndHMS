@@ -20,7 +20,8 @@ import {
 } from './pages/platform/PlatformPages';
 import { StaffPage, SettingsPage } from './pages/hospital/admin/AdminPages';
 import { MastersPage } from './pages/hospital/admin/MastersPage';
-import { PrescriptionTemplatesPage } from './pages/hospital/admin/PrescriptionTemplatesPage';
+import { RxDesignerPage } from './pages/hospital/admin/RxDesignerPage';
+import { RxVerifyPage } from './pages/RxVerifyPage';
 import { ClinicalWorkspace } from './pages/hospital/ClinicalWorkspace';
 import { HospitalShell } from './layouts/HospitalShell';
 import { ManualPage } from './pages/ManualPage';
@@ -43,6 +44,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/rx/verify/:id/:token" element={<RxVerifyPage />} />
       <Route path="/mfa" element={<MfaVerifyPage />} />
       <Route path="/mfa-setup" element={<MfaSetupPage />} />
       <Route path="/accept-invite" element={<AcceptInvitePage />} />
@@ -84,8 +86,8 @@ export default function App() {
         <Route path="manual" element={<ManualPage />} />
         <Route path="admin/staff" element={<StaffPage />} />
         <Route path="admin/masters" element={<MastersPage />} />
-        <Route path="admin/prescription-templates" element={<PrescriptionTemplatesPage />} />
         <Route path="admin/settings" element={<SettingsPage />} />
+        <Route path="admin/prescription" element={<RxDesignerPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

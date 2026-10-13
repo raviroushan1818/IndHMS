@@ -10,6 +10,7 @@ import {
   humanizeHospitalError,
 } from '../../components/notify/NotifyContext';
 import { DoctorVisitDesk } from '../../components/visit/DoctorVisitDesk';
+import { OtModule } from '../../components/ot/OtModule';
 import { FrontDeskPanel } from '../../components/visit/FrontDeskPanel';
 import { MedicalRecordsPanel } from '../../components/visit/MedicalRecordsPanel';
 import { LabDeskPanel } from '../../components/visit/LabDeskPanel';
@@ -17,7 +18,6 @@ import { NurseVitalsPanel } from '../../components/visit/NurseVitalsPanel';
 import { WardBedPanel } from '../../components/visit/WardBedPanel';
 import { BillingWorkspacePanel } from '../../components/visit/BillingWorkspacePanel';
 import { StorePanel } from '../../components/visit/StorePanel';
-import { PdfViewerModal } from '../../components/pdf/PdfViewer';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import {
   allowedTabsForRoles,
@@ -104,9 +104,6 @@ export function ClinicalWorkspace({ initialTab }) {
   const [diagnosisQuery, setDiagnosisQuery] = useState('');
   const [diagnosisSuggestions, setDiagnosisSuggestions] = useState([]);
   const [selectedDiagnoses, setSelectedDiagnoses] = useState([]);
-  const [drugQuery, setDrugQuery] = useState('');
-  const [drugSuggestions, setDrugSuggestions] = useState([]);
-  const [prescriptionItems, setPrescriptionItems] = useState([]);
   const [clinicalNotes, setClinicalNotes] = useState('');
   
   // Lab Order State within Doctor station
@@ -132,11 +129,6 @@ export function ClinicalWorkspace({ initialTab }) {
     }
   }, [searchParams, activeTab]);
 
-  // Pharmacy State
-  const [pharmacyQueue, setPharmacyQueue] = useState([]);
-  const [pharmacyBusyId, setPharmacyBusyId] = useState('');
-  const [lastPrescriptionId, setLastPrescriptionId] = useState('');
-  const [pdf, setPdf] = useState({ open: false, path: '', title: '', filename: '' });
 
   // WebSockets Ref
   const wsRef = useRef(null);
@@ -188,9 +180,6 @@ export function ClinicalWorkspace({ initialTab }) {
         const payload = JSON.parse(event.data);
         console.log('Received WebSocket broadcast event:', payload);
         loadInitialData(); // Reload data when any state changes
-        if (payload.event === 'PRESCRIPTION_CREATED' || payload.event === 'PRESCRIPTION_DISPENSED') {
-          fetchPharmacyQueue();
-        }
       };
 
       ws.onclose = () => {
@@ -207,39 +196,6 @@ export function ClinicalWorkspace({ initialTab }) {
     };
   }, []);
 
-  const fetchPharmacyQueue = async () => {
-    try {
-      const data = await api('/api/pharmacy/queue');
-      setPharmacyQueue(Array.isArray(data) ? data : []);
-    } catch (err) {
-      console.error('Failed fetching pharmacy queue', err);
-      notify.error('Pharmacy queue unavailable', err.message);
-    }
-  };
-
-  const handlePharmacyDispense = async (prescriptionId) => {
-    setPharmacyBusyId(prescriptionId);
-    try {
-      await api(`/api/pharmacy/${prescriptionId}/dispense`, {
-        method: 'POST',
-        body: JSON.stringify({}),
-      });
-      notify.success('Dispensed', 'Medicines / hospital items issued from pharmacy.');
-      fetchPharmacyQueue();
-    } catch (err) {
-      notify.error('Dispense failed', err.message);
-    } finally {
-      setPharmacyBusyId('');
-    }
-  };
-
-  // Run on tab switch to pharmacy
-  useEffect(() => {
-    if (activeTab === 'pharmacy') {
-      fetchPharmacyQueue();
-    }
-  }, [activeTab]);
-
   // ================= CLINICAL DECISION SUPPORT & SUGGESTIONS =================
 
   // Suggest Diagnosis
@@ -252,17 +208,6 @@ export function ClinicalWorkspace({ initialTab }) {
       setDiagnosisSuggestions([]);
     }
   }, [diagnosisQuery]);
-
-  // Suggest Drugs
-  useEffect(() => {
-    if (drugQuery.trim().length > 1) {
-      api(`/api/drugs/suggest?q=${encodeURIComponent(drugQuery)}`)
-        .then(data => setDrugSuggestions(data))
-        .catch(console.error);
-    } else {
-      setDrugSuggestions([]);
-    }
-  }, [drugQuery]);
 
   // Suggest Tests
   useEffect(() => {
@@ -326,54 +271,6 @@ export function ClinicalWorkspace({ initialTab }) {
       }
     } catch (e) {
       notify.error('Lab order failed', 'Unable to place investigation order.');
-    }
-  };
-
-  // Submit Prescription
-  const handleSubmitPrescription = async (e) => {
-    e.preventDefault();
-    if (!selectedEnc) {
-      notify.warning('Select an admission', 'Choose the patient encounter before signing the prescription.');
-      return;
-    }
-    const enc = activeEncounters.find(e => e.encounter_id === selectedEnc);
-    if (!enc) return;
-
-    try {
-      let res; try {
-        const enc = activeEncounters.find(e => e.encounter_id === selectedEnc);
-        const _data = await api('/api/prescriptions', { method: 'POST', body: JSON.stringify({
-          encounter_id: selectedEnc,
-          uhid: enc?.uhid,
-          items: prescriptionItems,
-          clinical_notes: clinicalNotes,
-        })});
-        res = { ok: true, json: async () => _data };
-      } catch (e) { res = { ok: false, json: async () => ({ error: e.message }) }; }
-      if (res.ok) {
-        const created = await res.json();
-        setLastPrescriptionId(created.prescriptionId || '');
-        notify.success('Prescription signed', 'Order sent to hospital pharmacy. Open the prescription PDF to view or print.');
-        if (created.prescriptionId) {
-          setPdf({
-            open: true,
-            path: `/api/prescriptions/${created.prescriptionId}/pdf`,
-            title: 'Prescription',
-            filename: `prescription-${enc?.uhid || 'prescription'}.pdf`,
-          });
-        }
-        setComplaint('');
-        setSelectedDiagnoses([]);
-        setPrescriptionItems([]);
-        setClinicalNotes('');
-        setDoctorLabOrders([]);
-        setSelectedEnc('');
-      } else {
-        const err = await res.json();
-        notify.error('Prescription not saved', err.error);
-      }
-    } catch (err) {
-      notify.error('Prescription not saved', 'Unable to submit clinical prescription.');
     }
   };
 
@@ -856,91 +753,10 @@ export function ClinicalWorkspace({ initialTab }) {
           </div>
         )}
       
-        {activeTab === 'pharmacy' && (
-          <div>
-            <div className="panel-header">
-              <h2>Hospital pharmacy</h2>
-              <p>Dispense signed prescriptions — medicines and equipment/consumables issued against UHID.</p>
-            </div>
-            <AlertBanner tone="info" title="How this works">
-              Doctors add items from the hospital formulary (Masters). Signed prescriptions appear here as pending until pharmacy dispenses.
-            </AlertBanner>
-            <div className="sub-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <h3>Pending dispense queue</h3>
-                <button type="button" className="btn btn-secondary" onClick={fetchPharmacyQueue}>Refresh</button>
-              </div>
-              {pharmacyQueue.length === 0 ? (
-                <div style={{ color: 'var(--text-muted)' }}>No pending prescriptions. New orders from Doctor Station will appear here.</div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {pharmacyQueue.map((rx) => {
-                    const items = Array.isArray(rx.items) ? rx.items : [];
-                    return (
-                      <div key={rx.id} style={{ border: '1px solid var(--border-color)', borderRadius: 10, padding: 14 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                          <div>
-                            <strong>{rx.patient_name}</strong>
-                            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                              UHID {rx.uhid} · {rx.encounter_type} · Dr. {rx.doctor_name || '—'} · {new Date(rx.created_at).toLocaleString('en-IN')}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn-success"
-                            disabled={pharmacyBusyId === rx.id}
-                            onClick={() => handlePharmacyDispense(rx.id)}
-                          >
-                            {pharmacyBusyId === rx.id ? 'Dispensing…' : 'Dispense all'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            onClick={() =>
-                              setPdf({
-                                open: true,
-                                path: `/api/prescriptions/${rx.id}/pdf`,
-                                title: 'Prescription',
-                                filename: `prescription-${rx.uhid}.pdf`,
-                              })
-                            }
-                          >
-                            View prescription
-                          </button>
-                        </div>
-                        <ul style={{ margin: '10px 0 0', paddingLeft: 18, fontSize: '0.85rem' }}>
-                          {items.map((it, idx) => (
-                            <li key={`${rx.id}-${idx}`}>
-                              {it.name || it.drug_id} — {it.route || '—'} / {it.frequency || '—'} / {it.defaultDays || 1} days
-                              {it.category === 'equipment' ? ' (equipment)' : ''}
-                            </li>
-                          ))}
-                        </ul>
-                        {rx.clinical_notes && (
-                          <div style={{ marginTop: 8, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                            Notes: {rx.clinical_notes}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
+        {activeTab === 'ot' && <OtModule notify={notify} isAdmin={roles.includes('hospital_admin') || Boolean(user?.is_superadmin)} />}
         {activeTab === 'store' && <StorePanel notify={notify} />}
 
       </main>
-
-      <PdfViewerModal
-        open={pdf.open}
-        path={pdf.path}
-        title={pdf.title}
-        filename={pdf.filename}
-        onClose={() => setPdf({ open: false, path: '', title: '', filename: '' })}
-      />
     </div>
   );
 }

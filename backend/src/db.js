@@ -372,53 +372,12 @@ const createTablesQuery = `
     executed_at TIMESTAMP
   );
 
-  CREATE TABLE IF NOT EXISTS prescriptions (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE,
-    encounter_id UUID REFERENCES encounters(id) ON DELETE CASCADE,
-    uhid VARCHAR(100) REFERENCES patients(uhid) ON DELETE CASCADE,
-    doctor_id UUID NOT NULL,
-    items JSONB NOT NULL,
-    clinical_notes TEXT,
-    template_id UUID,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  );
-
-  CREATE TABLE IF NOT EXISTS prescription_templates (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    code VARCHAR(80) NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    description TEXT,
-    layout JSONB NOT NULL DEFAULT '{}'::jsonb,
-    is_default BOOLEAN NOT NULL DEFAULT FALSE,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (tenant_id, code)
-  );
-
   CREATE TABLE IF NOT EXISTS medication_administrations (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    prescription_id UUID REFERENCES prescriptions(id) ON DELETE CASCADE,
     drug_id VARCHAR(100) NOT NULL,
     dose_given VARCHAR(100) NOT NULL,
     administered_by UUID NOT NULL,
     administered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-  );
-
-  CREATE TABLE IF NOT EXISTS pharmacy_dispenses (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE,
-    prescription_id UUID REFERENCES prescriptions(id) ON DELETE CASCADE,
-    drug_id VARCHAR(100) NOT NULL,
-    quantity_dispensed INT NOT NULL,
-    proxy_relation VARCHAR(100),
-    proxy_name VARCHAR(255),
-    dispensed_by UUID NOT NULL,
-    dispensed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    bill_cleared BOOLEAN DEFAULT FALSE
   );
 
   CREATE TABLE IF NOT EXISTS hospital_masters (
@@ -624,12 +583,9 @@ const migrateQuery = `
 
   ALTER TABLE encounters ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE;
   ALTER TABLE transfers ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE;
-  ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE;
   ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE;
   ALTER TABLE bills ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE;
   ALTER TABLE audit_trails ADD COLUMN IF NOT EXISTS tenant_id UUID;
-  ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS status VARCHAR(40) NOT NULL DEFAULT 'PENDING_DISPENSE';
-  ALTER TABLE pharmacy_dispenses ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE;
 
   CREATE TABLE IF NOT EXISTS hospital_masters (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -804,7 +760,6 @@ const migrateQuery = `
   ALTER TABLE encounters ADD COLUMN IF NOT EXISTS follow_up_at TIMESTAMP;
   ALTER TABLE encounters ADD COLUMN IF NOT EXISTS department_id UUID REFERENCES hospital_departments(id) ON DELETE SET NULL;
   ALTER TABLE encounters ADD COLUMN IF NOT EXISTS specialty_id UUID REFERENCES hospital_specialties(id) ON DELETE SET NULL;
-  ALTER TABLE encounters ADD COLUMN IF NOT EXISTS rx_form JSONB DEFAULT '{}'::jsonb;
   ALTER TABLE appointments ADD COLUMN IF NOT EXISTS department_id UUID REFERENCES hospital_departments(id) ON DELETE SET NULL;
   ALTER TABLE appointments ADD COLUMN IF NOT EXISTS specialty_id UUID REFERENCES hospital_specialties(id) ON DELETE SET NULL;
 
@@ -812,7 +767,6 @@ const migrateQuery = `
   ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS attachment_mime VARCHAR(100);
   ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS attachment_name VARCHAR(255);
 
-  ALTER TABLE medication_administrations ALTER COLUMN prescription_id DROP NOT NULL;
   ALTER TABLE medication_administrations ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE;
   ALTER TABLE medication_administrations ADD COLUMN IF NOT EXISTS encounter_id UUID REFERENCES encounters(id) ON DELETE CASCADE;
   ALTER TABLE medication_administrations ADD COLUMN IF NOT EXISTS prn_medication_id UUID REFERENCES ward_prn_medications(id) ON DELETE SET NULL;
@@ -960,8 +914,6 @@ const migrateQuery = `
 
   UPDATE encounters e SET tenant_id = p.tenant_id
     FROM patients p WHERE e.uhid = p.uhid AND e.tenant_id IS NULL;
-  UPDATE prescriptions pr SET tenant_id = p.tenant_id
-    FROM patients p WHERE pr.uhid = p.uhid AND pr.tenant_id IS NULL;
   UPDATE lab_orders lo SET tenant_id = p.tenant_id
     FROM patients p WHERE lo.uhid = p.uhid AND lo.tenant_id IS NULL;
   UPDATE bills b SET tenant_id = p.tenant_id
@@ -981,54 +933,271 @@ const migrateQuery = `
   ALTER TABLE patients ADD COLUMN IF NOT EXISTS state VARCHAR(120);
   ALTER TABLE patients ADD COLUMN IF NOT EXISTS pincode VARCHAR(12);
 
-  CREATE TABLE IF NOT EXISTS prescription_templates (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    code VARCHAR(80) NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    description TEXT,
-    layout JSONB NOT NULL DEFAULT '{}'::jsonb,
-    is_default BOOLEAN NOT NULL DEFAULT FALSE,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (tenant_id, code)
-  );
-
-  ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS template_id UUID;
-  ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS form_values JSONB DEFAULT '{}'::jsonb;
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_prescription_templates_one_default
-    ON prescription_templates (tenant_id)
-    WHERE is_default = TRUE AND is_active = TRUE;
-
-  ALTER TABLE prescription_templates ADD COLUMN IF NOT EXISTS specialty_code VARCHAR(60);
   ALTER TABLE doctor_specialties ADD COLUMN IF NOT EXISTS is_primary BOOLEAN NOT NULL DEFAULT FALSE;
   CREATE UNIQUE INDEX IF NOT EXISTS idx_doctor_specialties_one_primary
     ON doctor_specialties (tenant_id, doctor_id)
     WHERE is_primary = TRUE;
 
-  CREATE TABLE IF NOT EXISTS prescription_letterheads (
+
+  -- ===== Legacy prescription / pharmacy module (replaced by rx_* tables) =====
+  ALTER TABLE medication_administrations DROP COLUMN IF EXISTS prescription_id;
+  DROP TABLE IF EXISTS pharmacy_dispenses CASCADE;
+  DROP TABLE IF EXISTS prescription_letterheads CASCADE;
+  DROP TABLE IF EXISTS prescription_templates CASCADE;
+  DROP TABLE IF EXISTS prescriptions CASCADE;
+  ALTER TABLE encounters DROP COLUMN IF EXISTS rx_form;
+
+  ALTER TABLE patients ADD COLUMN IF NOT EXISTS photo_path TEXT;
+  ALTER TABLE encounters ADD COLUMN IF NOT EXISTS visit_no VARCHAR(40);
+
+  CREATE TABLE IF NOT EXISTS tenant_counters (
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    counter_key VARCHAR(60) NOT NULL,
+    value BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (tenant_id, counter_key)
+  );
+
+  -- ===== Prescription (Rx) =====
+  CREATE TABLE IF NOT EXISTS rx_layouts (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    name VARCHAR(255) NOT NULL,
-    original_mime VARCHAR(100),
-    original_path TEXT,
-    image_path TEXT NOT NULL,
-    page_width_pt NUMERIC NOT NULL DEFAULT 595.28,
-    page_height_pt NUMERIC NOT NULL DEFAULT 841.89,
+    name VARCHAR(160) NOT NULL,
+    scope VARCHAR(20) NOT NULL DEFAULT 'HOSPITAL',
+    department_id UUID REFERENCES hospital_departments(id) ON DELETE CASCADE,
+    doctor_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    is_default BOOLEAN NOT NULL DEFAULT FALSE,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    template_key VARCHAR(60),
+    config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    letterhead_path TEXT,
+    letterhead_mime VARCHAR(80),
+    version INT NOT NULL DEFAULT 1,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS rx_layout_versions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    layout_id UUID NOT NULL REFERENCES rx_layouts(id) ON DELETE CASCADE,
+    version INT NOT NULL,
+    name VARCHAR(160),
+    config JSONB NOT NULL,
+    saved_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    saved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS doctor_rx_profiles (
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    doctor_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    display_name VARCHAR(200),
+    qualifications VARCHAR(255),
+    designation VARCHAR(200),
+    registration_no VARCHAR(100),
+    timings VARCHAR(255),
+    signature_path TEXT,
+    signature_mime VARCHAR(80),
+    preferences JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (tenant_id, doctor_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS rx_prescriptions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    encounter_id UUID NOT NULL REFERENCES encounters(id) ON DELETE CASCADE,
+    uhid VARCHAR(100) NOT NULL REFERENCES patients(uhid) ON DELETE CASCADE,
+    rx_no VARCHAR(40),
+    version INT NOT NULL DEFAULT 1,
+    status VARCHAR(20) NOT NULL DEFAULT 'DRAFT',
+    doctor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    layout_id UUID REFERENCES rx_layouts(id) ON DELETE SET NULL,
+    case_sheet JSONB NOT NULL DEFAULT '{}'::jsonb,
+    care_advice TEXT,
+    diet_instructions TEXT,
+    extra_notes TEXT,
+    language VARCHAR(10) NOT NULL DEFAULT 'en',
+    follow_up_at DATE,
+    amended_from UUID REFERENCES rx_prescriptions(id) ON DELETE SET NULL,
+    amend_reason TEXT,
+    signed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    signed_at TIMESTAMP,
+    cancelled_at TIMESTAMP,
+    ai_assisted BOOLEAN NOT NULL DEFAULT FALSE,
+    print_count INT NOT NULL DEFAULT 0,
     created_by UUID REFERENCES users(id) ON DELETE SET NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_rx_one_draft_per_encounter
+    ON rx_prescriptions (encounter_id) WHERE status = 'DRAFT';
+
+  CREATE TABLE IF NOT EXISTS rx_items (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    prescription_id UUID NOT NULL REFERENCES rx_prescriptions(id) ON DELETE CASCADE,
+    sort_order INT NOT NULL DEFAULT 0,
+    drug_code VARCHAR(100),
+    drug_name VARCHAR(255) NOT NULL,
+    generic VARCHAR(255),
+    form VARCHAR(40),
+    strength VARCHAR(60),
+    dose VARCHAR(60),
+    frequency VARCHAR(40),
+    timing VARCHAR(40),
+    route VARCHAR(40),
+    duration_days INT,
+    duration_text VARCHAR(60),
+    quantity VARCHAR(40),
+    instructions TEXT,
+    instructions_local TEXT,
+    is_sos BOOLEAN NOT NULL DEFAULT FALSE
+  );
+
+  CREATE TABLE IF NOT EXISTS rx_order_sets (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    owner_doctor_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    department_id UUID REFERENCES hospital_departments(id) ON DELETE SET NULL,
+    name VARCHAR(160) NOT NULL,
+    diagnosis_codes JSONB NOT NULL DEFAULT '[]'::jsonb,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    use_count INT NOT NULL DEFAULT 0,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS patient_allergies (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    uhid VARCHAR(100) NOT NULL REFERENCES patients(uhid) ON DELETE CASCADE,
+    allergen VARCHAR(200) NOT NULL,
+    allergen_type VARCHAR(20) NOT NULL DEFAULT 'DRUG',
+    severity VARCHAR(20) NOT NULL DEFAULT 'MODERATE',
+    reaction VARCHAR(255),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    recorded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS ai_usage_logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    feature VARCHAR(60) NOT NULL,
+    encounter_id UUID,
+    input_hash VARCHAR(80),
+    status VARCHAR(20) NOT NULL DEFAULT 'OK',
+    error TEXT,
+    latency_ms INT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+
+  -- ===== Operation theatre =====
+  CREATE TABLE IF NOT EXISTS ot_rooms (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    code VARCHAR(40) NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    room_type VARCHAR(40) NOT NULL DEFAULT 'GENERAL',
+    equipment TEXT,
+    hourly_rate DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (tenant_id, code)
+  );
+
+  CREATE TABLE IF NOT EXISTS ot_procedures (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    code VARCHAR(60) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    specialty VARCHAR(120),
+    default_duration_min INT NOT NULL DEFAULT 60,
+    anaesthesia_type VARCHAR(40),
+    package_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    surgeon_fee DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    anaesthetist_fee DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    op_note_template TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (tenant_id, code)
+  );
+
+  CREATE TABLE IF NOT EXISTS ot_cases (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    case_no VARCHAR(40) NOT NULL,
+    encounter_id UUID REFERENCES encounters(id) ON DELETE SET NULL,
+    uhid VARCHAR(100) NOT NULL REFERENCES patients(uhid) ON DELETE CASCADE,
+    procedure_id UUID REFERENCES ot_procedures(id) ON DELETE SET NULL,
+    procedure_name VARCHAR(255) NOT NULL,
+    diagnosis TEXT,
+    side VARCHAR(20),
+    room_id UUID REFERENCES ot_rooms(id) ON DELETE SET NULL,
+    surgeon_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    anaesthetist_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    anaesthesia_type VARCHAR(40),
+    priority VARCHAR(20) NOT NULL DEFAULT 'ELECTIVE',
+    status VARCHAR(30) NOT NULL DEFAULT 'SCHEDULED',
+    scheduled_start TIMESTAMP NOT NULL,
+    scheduled_end TIMESTAMP NOT NULL,
+    team JSONB NOT NULL DEFAULT '[]'::jsonb,
+    times JSONB NOT NULL DEFAULT '{}'::jsonb,
+    pac JSONB NOT NULL DEFAULT '{}'::jsonb,
+    consent JSONB NOT NULL DEFAULT '{}'::jsonb,
+    checklist JSONB NOT NULL DEFAULT '{}'::jsonb,
+    intraop JSONB NOT NULL DEFAULT '{}'::jsonb,
+    anaesthesia_record JSONB NOT NULL DEFAULT '{}'::jsonb,
+    recovery JSONB NOT NULL DEFAULT '{}'::jsonb,
+    op_note TEXT,
+    op_note_signed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    op_note_signed_at TIMESTAMP,
+    cancel_reason TEXT,
+    billed_at TIMESTAMP,
+    notes TEXT,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (tenant_id, case_no)
+  );
+
+  CREATE TABLE IF NOT EXISTS ot_case_items (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    case_id UUID NOT NULL REFERENCES ot_cases(id) ON DELETE CASCADE,
+    item_type VARCHAR(20) NOT NULL DEFAULT 'CONSUMABLE',
+    store_item_id UUID REFERENCES store_items(id) ON DELETE SET NULL,
+    store_location_id UUID REFERENCES store_locations(id) ON DELETE SET NULL,
+    store_txn_id UUID,
+    name VARCHAR(255) NOT NULL,
+    batch_no VARCHAR(80),
+    serial_no VARCHAR(120),
+    manufacturer VARCHAR(160),
+    qty DECIMAL(12, 2) NOT NULL DEFAULT 1,
+    unit_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    added_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS ot_case_events (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    case_id UUID NOT NULL REFERENCES ot_cases(id) ON DELETE CASCADE,
+    event VARCHAR(60) NOT NULL,
+    from_status VARCHAR(30),
+    to_status VARCHAR(30),
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+
 `;
 
 const indexQuery = `
-  CREATE INDEX IF NOT EXISTS idx_prescription_templates_tenant ON prescription_templates(tenant_id);
-  CREATE INDEX IF NOT EXISTS idx_prescription_letterheads_tenant ON prescription_letterheads(tenant_id, is_active);
-  CREATE INDEX IF NOT EXISTS idx_prescription_templates_specialty ON prescription_templates(tenant_id, specialty_code);
-  CREATE INDEX IF NOT EXISTS idx_prescriptions_template ON prescriptions(template_id);
   CREATE INDEX IF NOT EXISTS idx_encounters_tenant ON encounters(tenant_id);
   CREATE INDEX IF NOT EXISTS idx_encounters_visit_status ON encounters(tenant_id, visit_status);
   CREATE INDEX IF NOT EXISTS idx_lab_orders_tenant ON lab_orders(tenant_id);
@@ -1065,6 +1234,19 @@ const indexQuery = `
   CREATE INDEX IF NOT EXISTS idx_doc_spec_tenant_doc ON doctor_specialties(tenant_id, doctor_id);
   CREATE INDEX IF NOT EXISTS idx_appt_tenant_dept_status ON appointments(tenant_id, department_id, status, scheduled_at DESC);
   CREATE INDEX IF NOT EXISTS idx_enc_tenant_dept_status ON encounters(tenant_id, department_id, status, admitted_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_rx_layouts_tenant ON rx_layouts(tenant_id, scope, is_active);
+  CREATE INDEX IF NOT EXISTS idx_rx_presc_encounter ON rx_prescriptions(encounter_id, version DESC);
+  CREATE INDEX IF NOT EXISTS idx_rx_presc_patient ON rx_prescriptions(tenant_id, uhid, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_rx_presc_doctor ON rx_prescriptions(tenant_id, doctor_id, signed_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_rx_items_presc ON rx_items(prescription_id, sort_order);
+  CREATE INDEX IF NOT EXISTS idx_rx_order_sets_tenant ON rx_order_sets(tenant_id, owner_doctor_id);
+  CREATE INDEX IF NOT EXISTS idx_allergies_patient ON patient_allergies(tenant_id, uhid) WHERE is_active;
+  CREATE INDEX IF NOT EXISTS idx_ai_usage_tenant ON ai_usage_logs(tenant_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_ot_cases_sched ON ot_cases(tenant_id, scheduled_start);
+  CREATE INDEX IF NOT EXISTS idx_ot_cases_status ON ot_cases(tenant_id, status);
+  CREATE INDEX IF NOT EXISTS idx_ot_cases_room ON ot_cases(room_id, scheduled_start);
+  CREATE INDEX IF NOT EXISTS idx_ot_case_items_case ON ot_case_items(case_id);
+  CREATE INDEX IF NOT EXISTS idx_ot_case_events_case ON ot_case_events(case_id, created_at);
 `;
 
 async function initDB() {

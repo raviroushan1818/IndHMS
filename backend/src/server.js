@@ -27,14 +27,15 @@ const billingRoutes = require('./routes/billing');
 const abdmRoutes = require('./routes/abdm');
 const { router: abdmBridgeCallbacks } = require('./routes/abdmBridgeCallbacks');
 const { router: mastersRoutes } = require('./routes/masters');
-const pharmacyRoutes = require('./routes/pharmacy');
 const appointmentsRoutes = require('./routes/appointments');
 const visitsRoutes = require('./routes/visits');
 const recordsRoutes = require('./routes/records');
 const referralsRoutes = require('./routes/referrals');
 const storeRoutes = require('./routes/store');
-const prescriptionTemplatesRoutes = require('./routes/prescriptionTemplates');
-const prescriptionLetterheadsRoutes = require('./routes/prescriptionLetterheads');
+const { router: prescriptionRoutes, publicRouter: rxPublicRoutes } = require('./routes/prescriptions');
+const { router: rxLayoutRoutes } = require('./routes/rxLayouts');
+const aiRoutes = require('./routes/ai');
+const otRoutes = require('./routes/ot');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -75,6 +76,11 @@ app.use('/api/doctor', visitsRoutes);
 app.use('/api/records', recordsRoutes);
 app.use('/api/referrals', referralsRoutes);
 app.use('/api/billing/bridge', require('./routes/billingBridge'));
+app.use('/api/public/rx', rxPublicRoutes);
+app.use('/api/rx', prescriptionRoutes);
+app.use('/api/rx-layouts', rxLayoutRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/api/ot', otRoutes);
 app.use('/api', clinicalRoutes);
 app.use('/api/lab-orders', labRoutes);
 app.get('/api/lab-orders-list', (req, res, next) => {
@@ -85,10 +91,7 @@ app.get('/api/lab-orders-list', (req, res, next) => {
 app.use('/api/billing', billingRoutes);
 app.use('/api/abdm', abdmRoutes);
 app.use('/api/masters', mastersRoutes);
-app.use('/api/pharmacy', pharmacyRoutes);
 app.use('/api/store', storeRoutes);
-app.use('/api/prescription-templates', prescriptionTemplatesRoutes);
-app.use('/api/prescription-letterheads', prescriptionLetterheadsRoutes);
 app.use(errorHandler);
 
 const server = http.createServer(app);

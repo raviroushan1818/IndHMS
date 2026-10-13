@@ -23,7 +23,7 @@ async function loadFullVisit(tenantId, encounterId) {
   if (!enc.rows.length) return null;
   const encounter = enc.rows[0];
 
-  const [vitalsRow, diagnoses, complaints, services, prescriptions, labs, billRow, referrals, billingDoc] =
+  const [vitalsRow, diagnoses, complaints, services, labs, billRow, referrals, billingDoc] =
     await Promise.all([
     pool.query(
       `SELECT vv.*,
@@ -58,11 +58,6 @@ async function loadFullVisit(tenantId, encounterId) {
     ),
     pool.query(
       `SELECT * FROM service_orders WHERE encounter_id = $1 AND tenant_id = $2 AND status != 'CANCELLED' ORDER BY ordered_at`,
-      [encounterId, tenantId]
-    ),
-    pool.query(
-      `SELECT id, items, clinical_notes, status, created_at, doctor_id FROM prescriptions
-       WHERE encounter_id = $1 AND tenant_id = $2 ORDER BY created_at DESC`,
       [encounterId, tenantId]
     ),
     pool.query(
@@ -119,7 +114,6 @@ async function loadFullVisit(tenantId, encounterId) {
     diagnoses: diagnoses.rows,
     complaints: complaints.rows,
     services: services.rows,
-    prescriptions: prescriptions.rows,
     lab_orders: labs.rows,
     referrals: referrals.rows,
     bill: billRow.rows[0] || null,
@@ -224,7 +218,6 @@ router.get(
               b.total_amount, b.paid_amount, b.status AS bill_status,
               (SELECT string_agg(d.label, '; ' ORDER BY d.sort_order)
                  FROM encounter_diagnoses d WHERE d.encounter_id = e.id) AS diagnoses_summary,
-              (SELECT COUNT(*)::int FROM prescriptions pr WHERE pr.encounter_id = e.id) AS prescription_count,
               (SELECT COUNT(*)::int FROM lab_orders lo WHERE lo.encounter_id = e.id AND lo.status != 'CANCELLED') AS lab_count,
               (SELECT COUNT(*)::int FROM service_orders so WHERE so.encounter_id = e.id AND so.status != 'CANCELLED') AS service_count,
               (SELECT COUNT(*)::int FROM referrals rf

@@ -45,7 +45,6 @@ async function buildChartPayload(ctx, tenantId) {
     diagnoses,
     vitalsLatest,
     vitalsHistory,
-    prescriptions,
     administrations,
     prns,
     labs,
@@ -76,15 +75,6 @@ async function buildChartPayload(ctx, tenantId) {
        LEFT JOIN users u ON u.id = vl.recorded_by
        WHERE vl.encounter_id = $1 AND vl.tenant_id = $2
        ORDER BY vl.recorded_at DESC LIMIT 50`,
-      [encounterId, tenantId]
-    ),
-    pool.query(
-      `SELECT pr.id, pr.items, pr.clinical_notes, pr.status, pr.created_at, pr.doctor_id,
-              u.full_name AS doctor_name
-       FROM prescriptions pr
-       LEFT JOIN users u ON u.id = pr.doctor_id
-       WHERE pr.encounter_id = $1 AND pr.tenant_id = $2
-       ORDER BY pr.created_at DESC`,
       [encounterId, tenantId]
     ),
     pool.query(
@@ -191,16 +181,6 @@ async function buildChartPayload(ctx, tenantId) {
       meta: v,
     });
   });
-  prescriptions.rows.forEach((pr) => {
-    const items = Array.isArray(pr.items) ? pr.items : [];
-    timeline.push({
-      type: 'prescription',
-      at: pr.created_at,
-      title: `Doctor prescription — ${pr.doctor_name || 'Doctor'}`,
-      detail: `${items.length} medicine(s) · ${pr.status || ''}`,
-      meta: pr,
-    });
-  });
   vitalsHistory.rows.forEach((vl) => {
     timeline.push({
       type: 'vitals',
@@ -283,21 +263,6 @@ async function buildChartPayload(ctx, tenantId) {
 
   timeline.sort((a, b) => new Date(b.at) - new Date(a.at));
 
-  const activeRxItems = [];
-  prescriptions.rows.forEach((pr) => {
-    const items = Array.isArray(pr.items) ? pr.items : [];
-    items.forEach((it, idx) => {
-      activeRxItems.push({
-        ...it,
-        prescription_id: pr.id,
-        prescription_status: pr.status,
-        prescribed_at: pr.created_at,
-        doctor_name: pr.doctor_name,
-        line_key: `${pr.id}:${it.id || it.drug_id || idx}`,
-      });
-    });
-  });
-
   return {
     bed: {
       bed_id: ctx.bed_id,
@@ -328,8 +293,6 @@ async function buildChartPayload(ctx, tenantId) {
     diagnoses: diagnoses.rows,
     vitals: vitalsLatest.rows[0] || null,
     vitals_history: vitalsHistory.rows,
-    prescriptions: prescriptions.rows,
-    active_rx_items: activeRxItems,
     administrations: administrations.rows,
     prn_medications: prns.rows,
     lab_orders: labs.rows.map((lo) => ({
@@ -505,17 +468,15 @@ router.post(
     const dose_given = String(req.body?.dose_given || req.body?.dose || '').trim() || status;
     const drug_id = String(req.body?.drug_id || req.body?.id || 'custom').trim();
     const drug_name = String(req.body?.drug_name || req.body?.name || drug_id).trim();
-    const prescription_id = req.body?.prescription_id || null;
     const prn_medication_id = req.body?.prn_medication_id || req.body?.prn_id || null;
     const notes = String(req.body?.notes || '').trim() || null;
 
     const row = await pool.query(
       `INSERT INTO medication_administrations
-         (prescription_id, drug_id, dose_given, administered_by, tenant_id, encounter_id,
+         (drug_id, dose_given, administered_by, tenant_id, encounter_id,
           prn_medication_id, drug_name, status, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
       [
-        prescription_id,
         drug_id,
         dose_given,
         req.userId,

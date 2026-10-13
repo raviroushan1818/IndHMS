@@ -15,7 +15,6 @@ const TITLES = {
   '/app/manual': 'User manual | IndHMS',
   '/app/admin/staff': 'Staff | IndHMS',
   '/app/admin/masters': 'Masters | IndHMS',
-  '/app/admin/prescription-templates': 'Prescription templates | IndHMS',
   '/app/admin/settings': 'Settings | IndHMS',
 };
 

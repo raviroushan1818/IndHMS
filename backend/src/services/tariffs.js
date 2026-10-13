@@ -8,7 +8,6 @@ const {
 
 const DEFAULT_TARIFFS = {
   lab_default: 800,
-  prescription_base: 100,
   medicine_default: 40,
   equipment_default: 80,
   linen_default: 120,
@@ -96,24 +95,6 @@ async function calculateEncounterBill(tenantId, encounterId) {
     labCost += await getMasterPrice(tenantId, 'lab_test', lo.test_code, tariffs);
   }
 
-  const prescriptions = await pool.query(
-    `SELECT items FROM prescriptions
-     WHERE encounter_id = $1 AND tenant_id = $2 AND status != 'DRAFT'`,
-    [encounterId, tenantId]
-  );
-  let rxCost = 0;
-  for (const pr of prescriptions.rows) {
-    rxCost += tariffs.prescription_base || 0;
-    const items = Array.isArray(pr.items) ? pr.items : [];
-    for (const it of items) {
-      const code = it.id || it.drug_id || it.code;
-      const category = it.category === 'equipment' ? 'equipment' : 'medicine';
-      const unitPrice = await getMasterPrice(tenantId, category, code, tariffs);
-      const qty = Math.max(1, Number(it.quantity || it.defaultDays || 1));
-      rxCost += unitPrice * qty;
-    }
-  }
-
   const bedAllocations = await pool.query(
     `SELECT ba.allocated_at, ba.released_at, w.type as ward_type
      FROM bed_allocations ba
@@ -181,12 +162,11 @@ async function calculateEncounterBill(tenantId, encounterId) {
     if (!hasConsult) consultCost = tariffs.opd_consult || 0;
   }
 
-  const total = Math.round((labCost + rxCost + bedCost + serviceCost + storeCost + consultCost) * 100) / 100;
+  const total = Math.round((labCost + bedCost + serviceCost + storeCost + consultCost) * 100) / 100;
   return {
     total,
     details: {
       lab_tests_cost: Math.round(labCost * 100) / 100,
-      prescriptions_cost: Math.round(rxCost * 100) / 100,
       bed_occupancy_cost: Math.round(bedCost * 100) / 100,
       services_cost: Math.round(serviceCost * 100) / 100,
       store_issues_cost: Math.round(storeCost * 100) / 100,
@@ -194,7 +174,6 @@ async function calculateEncounterBill(tenantId, encounterId) {
     },
     tariffs_used: {
       lab_default: tariffs.lab_default,
-      prescription_base: tariffs.prescription_base,
       opd_consult: tariffs.opd_consult,
       linen_default: tariffs.linen_default,
     },
@@ -221,40 +200,6 @@ async function buildEncounterChargeLines(tenantId, encounterId) {
       gstRate: 0,
       unit: 'NOS',
     });
-  }
-
-  const prescriptions = await pool.query(
-    `SELECT items FROM prescriptions
-     WHERE encounter_id = $1 AND tenant_id = $2 AND status != 'DRAFT'`,
-    [encounterId, tenantId]
-  );
-  for (const pr of prescriptions.rows) {
-    const base = tariffs.prescription_base || 0;
-    if (base > 0) {
-      lines.push({
-        code: 'RX:BASE',
-        description: 'Prescription processing fee',
-        qty: 1,
-        rate: base,
-        gstRate: 0,
-        unit: 'NOS',
-      });
-    }
-    const items = Array.isArray(pr.items) ? pr.items : [];
-    for (const it of items) {
-      const code = it.id || it.drug_id || it.code;
-      const category = it.category === 'equipment' ? 'equipment' : 'medicine';
-      const unitPrice = await getMasterPrice(tenantId, category, code, tariffs);
-      const qty = Math.max(1, Number(it.quantity || it.defaultDays || 1));
-      lines.push({
-        code: `RX:${code}`,
-        description: it.name || String(code),
-        qty,
-        rate: unitPrice,
-        gstRate: 0,
-        unit: it.unit || 'NOS',
-      });
-    }
   }
 
   const bedAllocations = await pool.query(

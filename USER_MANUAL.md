@@ -11,8 +11,7 @@ IndHMS supports end-to-end hospital operations for Indian healthcare facilities:
 
 - Patient registration with **UHID** and **ABHA** linkage  
 - OPD and IPD admission with ward bed management  
-- Clinical documentation, investigations, and prescriptions  
-- Pharmacy dispensing  
+- Clinical documentation and investigations  
 - Hospital Store inventory (linen, consumables, medicine stock)  
 - Pathology / LIS  
 - Billing in **INR (₹)** and discharge (Normal, DAMA, LAMA, Death)
@@ -54,7 +53,7 @@ Where multiple facilities are available, use the hospital selector in the top ba
 
 ## 4. Standard patient flow
 
-**Appointment → Check-in → Doctor New Visit → Pharmacy / Laboratory → Billing → Discharge**
+**Appointment → Check-in → Doctor New Visit → Laboratory → Billing → Discharge**
 
 Walk-in registration remains available without an appointment. The **Patient journey** controls display only the modules permitted for your role.
 
@@ -88,7 +87,7 @@ Bed statuses:
 
 On an occupied bed chart you can:
 
-1. Review the **clinical timeline** (doctor visits, prescriptions, vitals, labs, meds given, notes).  
+1. Review the **clinical timeline** (doctor visits, vitals, labs, meds given, notes).  
 2. **Medications** — give / hold / refuse doctor Rx lines; add bedside PRN / one-off medicines.  
 3. **Care** — record vitals, view lab reports, log clinician visits, nursing notes, and treatments.  
 4. **Diet** — assign a diet from the admin catalogue and log meals (Given / Refused / NPO).  
@@ -103,8 +102,8 @@ Mark beds vacant only after housekeeping is complete.
 1. Open the waiting queue and select a patient (status becomes In Consult).  
 2. Record optional vital signs (hospital admins can disable vitals under Settings).  
 3. Capture complaints, ICD diagnosis, clinical notes, and follow-up date.  
-4. Prescribe medicines with quantity, meal timing, and schedule toggles; add OPD services and investigations.  
-5. **Sign & complete visit** — persists the clinical record, routes prescriptions to Pharmacy, and updates the encounter bill.
+4. Add diet advice, OPD services, and investigations.  
+5. **Sign & complete visit** — persists the clinical record and updates the encounter bill.
 
 ### 5.4 Pathology / LIS
 
@@ -113,14 +112,7 @@ Mark beds vacant only after housekeeping is complete.
 3. Enter and verify results for clinical release.  
 4. Cancellation is permitted only while the order remains in **ORDERED** status.
 
-### 5.5 Pharmacy
-
-1. Open **Pharmacy** and review the pending queue.  
-2. Verify medicines and consumables against the signed prescription.  
-3. **Dispense** when issued to the patient or authorised attendant.  
-4. Download or print the **prescription PDF** for the patient file.
-
-### 5.5b Hospital Store
+### 5.5 Hospital Store
 
 1. Open **Hospital Store** from Ancillary modules.  
 2. Select the stock location (Central, Pharmacy, Linen, or ward pantry).  
@@ -152,8 +144,8 @@ ABHA capture and consent workflows are available at registration and in the ABHA
 
 | Type | Used by |
 |------|---------|
-| Medicine | Prescriptions, pharmacy, billing |
-| Equipment / consumable | Prescriptions, pharmacy, billing |
+| Medicine | Ward PRN medicines, store, billing |
+| Equipment / consumable | Store, billing |
 | Store consumable | Store stock, Bed Board issue, requisition, billing |
 | Store linen | Linen stock and issue (optional chargeable) |
 | Laboratory / radiology test | Orders, LIS, billing |
@@ -166,7 +158,6 @@ For each item, define a unique code, display name, clinical defaults (where appl
 **Settings → Billing tariffs** defines facility-level rates, including:
 
 - Fallback prices for medicines, equipment, and investigations  
-- Prescription base fee  
 - Bed-day rates by ward type (General, ICU, Emergency, OT recovery)
 
 Catalogue item prices take precedence over fallback tariffs when specified.
@@ -184,10 +175,10 @@ Available roles: reception, doctor, nurse, lab, billing, pharmacy, store, hospit
 | Role | Primary responsibilities |
 |------|--------------------------|
 | Reception | Registration, admission, wards, billing enquiry, ABHA |
-| Doctor | Clinical notes, prescriptions, investigations |
-| Nurse | Ward operations, vitals desk, laboratory support, pharmacy support |
+| Doctor | Clinical notes, investigations |
+| Nurse | Ward operations, vitals desk, laboratory support, store support |
 | Lab | Sample acceptance, results, cancellation rules |
-| Pharmacy | Dispensing and prescription documentation |
+| Pharmacy | Hospital Store stock operations |
 | Store | Store stock operations and bedside issue tracking |
 | Billing | GST billing workspace; discharge clearance on Discharge tab |
 | Hospital administrator | Clinical oversight, Staff, Masters, Settings |
@@ -195,21 +186,7 @@ Available roles: reception, doctor, nurse, lab, billing, pharmacy, store, hospit
 
 ---
 
-## 8. Prescription document
-
-The system-generated prescription PDF includes:
-
-- Hospital identity and licence details  
-- Patient identity (UHID, demographics, ABHA where recorded)  
-- Prescribing clinician, encounter type, date and time  
-- Medicines and items with route, frequency, and duration  
-- Clinical notes and signature block  
-
-Retain the PDF with the medical record as required by hospital policy.
-
----
-
-## 9. Security
+## 8. Security
 
 - Use only credentials issued by your administrator.  
 - Complete MFA where enforced.  
@@ -219,7 +196,7 @@ Retain the PDF with the medical record as required by hospital policy.
 
 ---
 
-## 10. Operational guidance
+## 9. Operational guidance
 
 | Situation | Recommended action |
 |-----------|--------------------|
@@ -227,14 +204,12 @@ Retain the PDF with the medical record as required by hospital policy.
 | Module not visible | Request role review from the hospital administrator |
 | Discharge declined | Clear outstanding dues at Billing (except death discharge under policy) |
 | Formulary search empty | Confirm catalogue entries in Masters |
-| Pharmacy queue empty | Confirm the prescription has been signed and released |
-| Prescription PDF unavailable | Allow downloads in the browser, then retry from Doctor Station or Pharmacy |
 | Laboratory cancel declined | Order already accepted — cancellation is restricted by policy |
 | Incorrect facility data | Confirm the selected hospital in the top bar |
 
 ---
 
-## 11. Support
+## 10. Support
 
 - Clinical and access support: your hospital IndHMS administrator  
 - Platform hosting: Indian Software Services  

@@ -133,7 +133,7 @@ export async function viewAuthenticated(path) {
   return url;
 }
 
-/** Download authenticated binary (e.g. prescription PDF) and save it. */
+/** Download authenticated binary (e.g. referral PDF) and save it. */
 export async function downloadAuthenticated(path, filename = 'document.pdf') {
   const url = await fetchPdfBlob(path);
   const a = document.createElement('a');

@@ -269,19 +269,6 @@
   margin-left: auto;
 }
 
-.visit-rx-template {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-}
-
-.visit-rx-template .form-select {
-  min-width: 200px;
-  max-width: min(320px, 70vw);
-}
-
 .visit-section {
   margin-bottom: 18px;
 }
@@ -303,29 +290,6 @@
   font-size: 0.8rem;
   color: var(--text-secondary);
   font-weight: 600;
-}
-
-.rx-template-form .rx-form-block {
-  margin-bottom: 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: var(--surface-soft-2, #f8fafc);
-}
-
-.rx-form-block-title {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--text-secondary);
-  margin-bottom: 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-
-.rx-form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 10px;
 }
 
 .vitals-grid {
@@ -391,42 +355,11 @@
   gap: 8px;
 }
 
-.rx-dose-row {
-  display: grid;
-  grid-template-columns: 80px 1fr;
-  gap: 10px;
-}
-
-.rx-details-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.rx-dose-combo {
-  display: grid;
-  grid-template-columns: 1fr 88px;
-  gap: 6px;
-}
-
 .rx-row-note {
   margin-top: 4px;
   font-size: 0.78rem;
   color: var(--text-secondary);
   font-style: italic;
-}
-
-.rx-badge-form {
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--primary);
-  color: #fff;
 }
 
 .rx-field {
@@ -442,10 +375,6 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   font-weight: 600;
-}
-
-.rx-field-grow {
-  min-width: 0;
 }
 
 .rx-custom-link {
@@ -643,13 +572,6 @@
   position: relative;
 }
 
-.rx-row-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 .rx-badge-custom {
   display: inline-flex;
   align-items: center;
@@ -669,26 +591,6 @@
     grid-template-columns: 1fr;
   }
 
-  .rx-dose-row {
-    grid-template-columns: 1fr;
-  }
-
-  .rx-details-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-@media (max-width: 480px) {
-  .rx-details-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.schedule-toggles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
 }
 
 .schedule-btn {

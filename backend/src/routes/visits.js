@@ -12,7 +12,6 @@ const {
   assignEncounterDiet,
   clearEncounterDiet,
 } = require('../services/dietOrders');
-const { normalizeRxForm, hasRxFormContent } = require('../services/prescriptionTemplateSchema');
 
 const router = express.Router();
 router.use(requireAuth, requireTenant);
@@ -74,7 +73,7 @@ async function loadVisitBundle(tenantId, encounterId) {
   if (!enc.rows.length) return null;
   const encounter = enc.rows[0];
 
-  const [vitalsRow, diagnoses, complaints, services, prescriptions, labs, lastVisit, dietOrder] =
+  const [vitalsRow, diagnoses, complaints, services, labs, lastVisit, dietOrder] =
     await Promise.all([
     loadVitalsWithRecorder(tenantId, encounterId),
     pool.query(
@@ -90,11 +89,6 @@ async function loadVisitBundle(tenantId, encounterId) {
       [encounterId, tenantId]
     ),
     pool.query(
-      `SELECT id, items, clinical_notes, status, created_at FROM prescriptions
-       WHERE encounter_id = $1 AND tenant_id = $2 ORDER BY created_at DESC`,
-      [encounterId, tenantId]
-    ),
-    pool.query(
       `SELECT id, test_code, test_name, status, ordered_at FROM lab_orders
        WHERE encounter_id = $1 AND tenant_id = $2 ORDER BY ordered_at DESC`,
       [encounterId, tenantId]
@@ -103,10 +97,7 @@ async function loadVisitBundle(tenantId, encounterId) {
       `SELECT e.id, e.admitted_at, e.discharged_at, e.chief_complaint, e.clinical_notes, e.visit_status,
               (SELECT json_agg(json_build_object('code', d.code, 'label', d.label, 'is_primary', d.is_primary)
                  ORDER BY d.sort_order)
-               FROM encounter_diagnoses d WHERE d.encounter_id = e.id) AS diagnoses,
-              (SELECT json_agg(json_build_object('items', pr.items, 'clinical_notes', pr.clinical_notes, 'created_at', pr.created_at)
-                 ORDER BY pr.created_at DESC)
-               FROM prescriptions pr WHERE pr.encounter_id = e.id) AS prescriptions
+               FROM encounter_diagnoses d WHERE d.encounter_id = e.id) AS diagnoses
        FROM encounters e
        WHERE e.tenant_id = $1 AND e.uhid = $2 AND e.id <> $3
          AND (e.status = 'DISCHARGED' OR e.visit_status = 'COMPLETED')
@@ -126,7 +117,6 @@ async function loadVisitBundle(tenantId, encounterId) {
     diagnoses: diagnoses.rows,
     complaints: complaints.rows,
     services: services.rows,
-    prescriptions: prescriptions.rows,
     lab_orders: labs.rows,
     diet_order: dietOrder,
     last_visit: lastVisit.rows[0] || null,
@@ -330,9 +320,6 @@ router.patch(
       complaints,
       diagnoses,
       start_consult,
-      items,
-      rx_form,
-      template_id,
     } = req.body || {};
 
     const client = await pool.connect();
@@ -354,16 +341,13 @@ router.patch(
         return res.status(400).json({ error: 'Invalid visit_status' });
       }
 
-      const formNormalized = rx_form !== undefined ? normalizeRxForm(rx_form) : null;
-
       await client.query(
         `UPDATE encounters SET
            visit_status = COALESCE($1, visit_status),
            chief_complaint = COALESCE($2, chief_complaint),
            clinical_notes = COALESCE($3, clinical_notes),
            follow_up_at = COALESCE($4, follow_up_at),
-           primary_doctor_id = COALESCE(primary_doctor_id, $5),
-           rx_form = COALESCE($7::jsonb, rx_form)
+           primary_doctor_id = COALESCE(primary_doctor_id, $5)
          WHERE id = $6`,
         [
           nextStatus || null,
@@ -372,7 +356,6 @@ router.patch(
           follow_up_at || null,
           req.userId,
           req.params.encounterId,
-          formNormalized ? JSON.stringify(formNormalized) : null,
         ]
       );
 
@@ -381,82 +364,6 @@ router.patch(
       }
       if (diagnoses !== undefined) {
         await replaceDiagnoses(client, req.tenantId, req.params.encounterId, diagnoses);
-      }
-
-      // Persist draft medicines so reload / Medical Records stay in sync before Sign & complete
-      if (Array.isArray(items)) {
-        const existing = await client.query(
-          `SELECT id FROM prescriptions
-           WHERE encounter_id = $1 AND tenant_id = $2
-             AND status IN ('DRAFT', 'PENDING_DISPENSE')
-           ORDER BY created_at DESC LIMIT 1`,
-          [req.params.encounterId, req.tenantId]
-        );
-        if (items.length === 0 && existing.rows.length) {
-          await client.query(`DELETE FROM prescriptions WHERE id = $1 AND status = 'DRAFT'`, [
-            existing.rows[0].id,
-          ]);
-        } else if (items.length) {
-          if (existing.rows.length) {
-            await client.query(
-              `UPDATE prescriptions SET items = $1::jsonb, clinical_notes = COALESCE($2, clinical_notes),
-                 doctor_id = COALESCE(doctor_id, $3),
-                 template_id = COALESCE($5, template_id),
-                 form_values = COALESCE($6::jsonb, form_values)
-               WHERE id = $4`,
-              [
-                JSON.stringify(items),
-                clinical_notes || null,
-                req.userId,
-                existing.rows[0].id,
-                template_id || null,
-                formNormalized ? JSON.stringify(formNormalized) : null,
-              ]
-            );
-          } else {
-            await client.query(
-              `INSERT INTO prescriptions
-                 (tenant_id, encounter_id, uhid, doctor_id, items, clinical_notes, status, template_id, form_values)
-               VALUES ($1, $2, $3, $4, $5, $6, 'DRAFT', $7, $8::jsonb)`,
-              [
-                req.tenantId,
-                req.params.encounterId,
-                encRes.rows[0].uhid,
-                req.userId,
-                JSON.stringify(items),
-                clinical_notes || null,
-                template_id || null,
-                formNormalized ? JSON.stringify(formNormalized) : '{}',
-              ]
-            );
-          }
-        }
-      } else if (formNormalized || template_id) {
-        // Persist template clinical form even without medicines yet
-        const existing = await client.query(
-          `SELECT id FROM prescriptions
-           WHERE encounter_id = $1 AND tenant_id = $2
-             AND status IN ('DRAFT', 'PENDING_DISPENSE')
-           ORDER BY created_at DESC LIMIT 1`,
-          [req.params.encounterId, req.tenantId]
-        );
-        if (existing.rows.length) {
-          await client.query(
-            `UPDATE prescriptions SET
-               template_id = COALESCE($1, template_id),
-               form_values = COALESCE($2::jsonb, form_values),
-               clinical_notes = COALESCE($3, clinical_notes),
-               doctor_id = COALESCE(doctor_id, $4)
-             WHERE id = $5`,
-            [
-              template_id || null,
-              formNormalized ? JSON.stringify(formNormalized) : null,
-              clinical_notes || null,
-              req.userId,
-              existing.rows[0].id,
-            ]
-          );
-        }
       }
 
       await client.query('COMMIT');
@@ -653,15 +560,11 @@ router.post(
       chief_complaint,
       complaints,
       diagnoses,
-      items,
       follow_up_at,
       vitals,
-      template_id,
-      rx_form,
     } = req.body || {};
 
     const client = await pool.connect();
-    let prescriptionId = null;
     try {
       await client.query('BEGIN');
       const encRes = await client.query(
@@ -673,7 +576,6 @@ router.post(
         return res.status(404).json({ error: 'Active visit not found' });
       }
       const encounter = encRes.rows[0];
-      const formNormalized = normalizeRxForm(rx_form !== undefined ? rx_form : encounter.rx_form);
 
       if (complaints !== undefined) {
         await replaceComplaints(client, req.tenantId, encounter.id, complaints);
@@ -698,8 +600,7 @@ router.post(
            chief_complaint = COALESCE($1, chief_complaint),
            clinical_notes = COALESCE($2, clinical_notes),
            follow_up_at = COALESCE($3, follow_up_at),
-           primary_doctor_id = COALESCE(primary_doctor_id, $4),
-           rx_form = $7::jsonb
+           primary_doctor_id = COALESCE(primary_doctor_id, $4)
          WHERE id = $5`,
         [
           complaintText,
@@ -708,7 +609,6 @@ router.post(
           req.userId,
           encounter.id,
           nextVisitStatus,
-          JSON.stringify(formNormalized),
         ]
       );
 
@@ -737,71 +637,13 @@ router.post(
       if (encounter.encounter_type === 'IPD' || encounter.encounter_type === 'EMERGENCY') {
         const summaryParts = [];
         if (clinical_notes) summaryParts.push(String(clinical_notes).slice(0, 280));
-        else summaryParts.push(`Doctor visit — ${items?.length || 0} Rx item(s)`);
+        else summaryParts.push('Doctor visit');
         if (dietLabel) summaryParts.push(dietLabel);
         await client.query(
           `INSERT INTO ward_clinician_visits (tenant_id, encounter_id, role_label, summary, visited_by)
            VALUES ($1, $2, 'doctor', $3, $4)`,
           [req.tenantId, encounter.id, summaryParts.join(' · ').slice(0, 400), req.userId]
         );
-      }
-
-      const rxItems = Array.isArray(items) ? items : [];
-      const shouldWriteRx =
-        rxItems.length > 0 ||
-        Boolean(activeDiet.rows[0]) ||
-        Boolean(clinical_notes) ||
-        Boolean(complaintText) ||
-        hasRxFormContent(formNormalized) ||
-        Boolean(template_id);
-      if (shouldWriteRx) {
-        const existing = await client.query(
-          `SELECT id, status FROM prescriptions
-           WHERE encounter_id = $1 AND tenant_id = $2
-             AND status IN ('DRAFT', 'PENDING_DISPENSE')
-           ORDER BY created_at DESC LIMIT 1`,
-          [encounter.id, req.tenantId]
-        );
-        if (existing.rows.length) {
-          const updated = await client.query(
-            `UPDATE prescriptions SET
-               items = $1::jsonb,
-               clinical_notes = COALESCE($2, clinical_notes),
-               doctor_id = COALESCE(doctor_id, $3),
-               template_id = COALESCE($5, template_id),
-               form_values = $6::jsonb,
-               status = CASE WHEN status = 'DRAFT' THEN 'PENDING_DISPENSE' ELSE status END
-             WHERE id = $4
-             RETURNING id`,
-            [
-              JSON.stringify(rxItems),
-              clinical_notes || null,
-              req.userId,
-              existing.rows[0].id,
-              template_id || null,
-              JSON.stringify(formNormalized),
-            ]
-          );
-          prescriptionId = updated.rows[0].id;
-        } else {
-          const pres = await client.query(
-            `INSERT INTO prescriptions
-               (tenant_id, encounter_id, uhid, doctor_id, items, clinical_notes, status, template_id, form_values)
-             VALUES ($1, $2, $3, $4, $5, $6, 'PENDING_DISPENSE', $7, $8::jsonb)
-             RETURNING id`,
-            [
-              req.tenantId,
-              encounter.id,
-              encounter.uhid,
-              req.userId,
-              JSON.stringify(rxItems),
-              clinical_notes || encounter.clinical_notes || null,
-              template_id || null,
-              JSON.stringify(formNormalized),
-            ]
-          );
-          prescriptionId = pres.rows[0].id;
-        }
       }
 
       await client.query('COMMIT');
@@ -854,12 +696,9 @@ router.post(
       req.userId,
       'COMPLETE_VISIT',
       'CLINICAL',
-      { encounterId: req.params.encounterId, prescriptionId },
+      { encounterId: req.params.encounterId },
       req
     );
-    if (prescriptionId) {
-      broadcast('PRESCRIPTION_CREATED', { prescriptionId, uhid: req.body?.uhid }, req.tenantId);
-    }
     broadcast('VISIT_COMPLETED', { encounterId: req.params.encounterId }, req.tenantId);
     try {
       const { queueEncounterBillingSync } = require('../services/billingSync');
@@ -874,8 +713,6 @@ router.post(
       message: isIpd
         ? 'Ward visit saved. Patient remains admitted — recorded on bed chart timeline.'
         : 'Visit completed. Clinical record saved.',
-      prescriptionId,
-      pdfUrl: prescriptionId ? `/api/prescriptions/${prescriptionId}/pdf` : null,
       suggested_total: calc.total,
       visit,
     });

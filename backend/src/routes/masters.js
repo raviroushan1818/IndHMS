@@ -114,36 +114,67 @@ function mergeCatalogue(itemType, tenantRows) {
   return merged;
 }
 
-/** Unified suggest for prescriptions: medicines + equipment */
-async function suggestPrescriptionItems(tenantId, query) {
-  const q = (query || '').toLowerCase();
+/** Unified suggest for medicines + equipment */
+function medicineView(row) {
+  const meta = row.meta || {};
+  return {
+    id: row.code,
+    name: row.name,
+    generic: meta.generic || row.name,
+    route: meta.route || (row.item_type === 'equipment' ? 'Issue' : 'Oral'),
+    frequency: meta.frequency || 'OD',
+    defaultDays: meta.defaultDays || 1,
+    unit: meta.unit || 'Nos',
+    form: meta.form || null,
+    strength: meta.strength || null,
+    drugClass: meta.drugClass || null,
+    schedule: meta.schedule || null,
+    mg: meta.mg != null ? Number(meta.mg) : undefined,
+    mgPerKg: meta.mgPerKg != null ? Number(meta.mgPerKg) : undefined,
+    mgPerMl: meta.mgPerMl != null ? Number(meta.mgPerMl) : undefined,
+    maxMgPerDay: meta.maxMgPerDay != null ? Number(meta.maxMgPerDay) : undefined,
+    category: row.item_type === 'equipment' ? 'equipment' : 'medicine',
+    source: row.source,
+    price: meta.price != null ? Number(meta.price) : undefined,
+  };
+}
+
+/** Rank: name prefix > generic prefix > word prefix > all tokens present. -1 = no match. */
+function rankMedicine(d, q) {
+  if (!q) return 3;
+  const name = d.name.toLowerCase();
+  const generic = String(d.generic).toLowerCase();
+  const hay = `${name} ${generic} ${String(d.strength || '').toLowerCase()} ${d.id.toLowerCase()}`;
+  const tokens = q.split(/\s+/).filter(Boolean);
+  if (!tokens.every((t) => hay.includes(t))) return -1;
+  const first = tokens[0];
+  if (name.startsWith(q)) return 0;
+  if (name.startsWith(first)) return 1;
+  if (generic.startsWith(first)) return 2;
+  if (name.split(/[\s+/-]+/).some((w) => w.startsWith(first))) return 3;
+  return 4;
+}
+
+async function suggestMedicineItems(tenantId, query, opts = {}) {
+  const q = (query || '').toLowerCase().trim();
   const tenantRows = await loadTenantMasters(tenantId, null);
   const medicines = mergeCatalogue('medicine', tenantRows);
-  const equipment = mergeCatalogue('equipment', tenantRows);
+  const equipment = opts.medicinesOnly ? [] : mergeCatalogue('equipment', tenantRows);
   return [...medicines, ...equipment]
-    .map((row) => {
-      const meta = row.meta || {};
-      return {
-        id: row.code,
-        name: row.name,
-        generic: meta.generic || row.name,
-        route: meta.route || (row.item_type === 'equipment' ? 'Issue' : 'Oral'),
-        frequency: meta.frequency || 'OD',
-        defaultDays: meta.defaultDays || 1,
-        unit: meta.unit || 'Nos',
-        category: row.item_type === 'equipment' ? 'equipment' : 'medicine',
-        source: row.source,
-        price: meta.price != null ? Number(meta.price) : undefined,
-      };
-    })
-    .filter(
-      (d) =>
-        !q ||
-        d.name.toLowerCase().includes(q) ||
-        String(d.generic).toLowerCase().includes(q) ||
-        d.id.toLowerCase().includes(q)
-    )
-    .slice(0, 40);
+    .map(medicineView)
+    .map((d) => ({ d, r: rankMedicine(d, q) }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r || a.d.name.localeCompare(b.d.name))
+    .slice(0, opts.limit || 40)
+    .map((x) => x.d);
+}
+
+/** Full medicine list for safety lookups (by code). */
+async function loadMedicineIndex(tenantId) {
+  const tenantRows = await loadTenantMasters(tenantId, 'medicine');
+  const map = new Map();
+  for (const row of mergeCatalogue('medicine', tenantRows)) map.set(row.code, medicineView(row));
+  return map;
 }
 
 router.get(
@@ -352,4 +383,4 @@ router.patch(
   })
 );
 
-module.exports = { router, suggestPrescriptionItems, mergeCatalogue, loadTenantMasters };
+module.exports = { router, suggestMedicineItems, loadMedicineIndex, mergeCatalogue, loadTenantMasters };

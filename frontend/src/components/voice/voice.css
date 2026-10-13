@@ -1,0 +1,188 @@
+.mic-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+}
+
+.mic-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--border-color, #d5dee5);
+  background: var(--surface-soft, #f8fafc);
+  color: var(--text-secondary, #5b6b76);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.mic-btn:hover {
+  color: var(--primary, #4f46e5);
+  border-color: var(--primary, #4f46e5);
+}
+
+.mic-btn.listening {
+  background: var(--danger, #ef4444);
+  border-color: var(--danger, #ef4444);
+  color: #fff;
+  animation: mic-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes mic-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+  50% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
+}
+
+.mic-interim {
+  position: absolute;
+  right: 36px;
+  bottom: 2px;
+  max-width: 280px;
+  font-size: 0.75rem;
+  font-style: italic;
+  color: var(--text-secondary, #5b6b76);
+  background: var(--bg-card, #fff);
+  padding: 2px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mic-error {
+  font-size: 0.75rem;
+  color: var(--danger, #ef4444);
+}
+
+.voice-field {
+  position: relative;
+}
+
+.voice-field textarea {
+  padding-right: 44px;
+  width: 100%;
+}
+
+.voice-field .voice-field-mic {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+}
+
+.voice-field-inline input {
+  padding-right: 40px;
+  width: 100%;
+}
+
+.voice-field-inline .voice-field-mic {
+  bottom: 50%;
+  transform: translateY(50%);
+}
+
+.voice-field-inline .mic-btn {
+  width: 26px;
+  height: 26px;
+}
+
+/* Global floating dictation */
+.global-dictation {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 1500;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.global-dictation-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: none;
+  background: var(--primary, #4f46e5);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3);
+}
+
+.global-dictation.active .global-dictation-btn {
+  background: var(--danger, #ef4444);
+  animation: mic-pulse 1.4s ease-in-out infinite;
+}
+
+.global-dictation-lang {
+  height: 32px;
+  border-radius: 16px;
+  border: 1px solid var(--border-color, #d5dee5);
+  background: var(--bg-card, #fff);
+  color: var(--text-secondary, #5b6b76);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
+.global-dictation-card {
+  max-width: 320px;
+  background: var(--bg-card, #fff);
+  color: var(--text-primary, #0f172a);
+  border: 1px solid var(--border-color, #d5dee5);
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.25);
+  margin-bottom: 4px;
+}
+
+.global-dictation-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.global-dictation-interim {
+  margin-top: 6px;
+  font-style: italic;
+  font-size: 0.85rem;
+  color: var(--text-secondary, #5b6b76);
+}
+
+.global-dictation-hint {
+  margin-top: 6px;
+  font-size: 0.7rem;
+  color: var(--text-muted, #6b7280);
+}
+
+.global-dictation-langs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.global-dictation-langs button {
+  border: 1px solid var(--border-color, #d5dee5);
+  background: transparent;
+  color: var(--text-primary, #0f172a);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.global-dictation-langs button.active {
+  background: var(--primary-light, #eef2ff);
+  border-color: var(--primary, #4f46e5);
+}
+
+@media print {
+  .global-dictation { display: none !important; }
+}

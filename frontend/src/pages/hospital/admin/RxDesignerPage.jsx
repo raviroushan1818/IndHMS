@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowUp, Copy, Eye, EyeOff, History, LayoutTemplate, Plus, Printer, Ruler, Save, Trash2, Upload,
 } from 'lucide-react';
@@ -56,12 +56,54 @@ function Toggle({ label, checked, onChange, hint }) {
   );
 }
 
-/** Scaled single-page preview with mm margin guides. */
-function PagePreview({ data, config, channel, styleOverride, letterhead, guides, maxWidth }) {
+/** Element bottoms (px, relative to the content top) where the printer may break a page. */
+function breakPoints(body) {
+  const top = body.getBoundingClientRect().top;
+  const sel = [
+    ':scope > *', '.rxd-sec', '.rxd-cols', '.rxd-cols > div > *', '.rxd-group', '.rxd-tbl thead', '.rxd-tbl tbody tr',
+    '.rxd-list li', '.rxd-sig', '.rxd-footer', '.rxd-gen-by', '.rxd-pd', '.rxd-row6', '.rxd-inline',
+  ].join(',');
+  const pts = new Set();
+  body.querySelectorAll(sel).forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.height > 0) pts.add(Math.round(r.bottom - top));
+  });
+  return [...pts].sort((a, b) => a - b);
+}
+
+/** Split content of height `total` into page slices of at most `avail`, preferring element boundaries. */
+function paginate(total, avail, points) {
+  const slices = [];
+  let start = 0;
+  let guard = 0;
+  while (start < total - 1 && guard < 50) {
+    guard += 1;
+    const limit = start + avail;
+    if (limit >= total) {
+      slices.push([start, total]);
+      break;
+    }
+    const fit = points.filter((p) => p > start + avail * 0.25 && p <= limit);
+    const end = fit.length ? fit[fit.length - 1] : limit;
+    slices.push([start, end]);
+    start = end;
+  }
+  return slices.length ? slices : [[0, Math.max(total, 1)]];
+}
+
+/** Scaled, paginated preview: each page keeps the top/bottom letterhead gaps, exactly like the printout. */
+function PagePreview({ data, config, channel, styleOverride, letterhead, guides, maxWidth, firstPageOnly }) {
   const wrapRef = useRef(null);
+  const measureRef = useRef(null);
   const [width, setWidth] = useState(maxWidth || 560);
   const [qr, setQr] = useState(null);
+  const [slices, setSlices] = useState([[0, 1]]);
   const { w, h } = pageSize(config);
+  const m = config.margins_mm;
+  const flat = useMemo(() => ({ ...config, margins_mm: { ...m, top: 0, bottom: 0 } }), [config, m]);
+  const mode = channel === 'digital' ? config.header.digital_mode : config.header.print_mode;
+  const availPx = Math.max(10, h - m.top - m.bottom) * MM_TO_PX;
+
   useEffect(() => {
     if (!wrapRef.current) return undefined;
     const ro = new ResizeObserver(([e]) => setWidth(Math.min(maxWidth || 9999, e.contentRect.width)));
@@ -71,37 +113,59 @@ function PagePreview({ data, config, channel, styleOverride, letterhead, guides,
   useEffect(() => {
     qrFor(data).then(setQr).catch(() => setQr(null));
   }, [data]);
-  const scale = width / (w * MM_TO_PX);
-  const m = config.margins_mm;
-  const pageRef = useRef(null);
-  const [pages, setPages] = useState(1);
-  useEffect(() => {
-    const el = pageRef.current?.querySelector('.rxd-frame');
-    if (!el) return;
-    const contentMm = el.scrollHeight / MM_TO_PX;
-    setPages(Math.max(1, Math.ceil((contentMm - m.top - m.bottom) / Math.max(10, h - m.top - m.bottom) - 0.02)));
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const body = measureRef.current?.querySelector('.rxd-body');
+      if (!body) return;
+      const total = body.getBoundingClientRect().height;
+      const next = paginate(total, availPx, breakPoints(body));
+      setSlices((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    };
+    measure();
+    document.fonts?.ready?.then(measure).catch(() => {});
   });
+
+  const scale = width / (w * MM_TO_PX);
+  const shown = firstPageOnly ? slices.slice(0, 1) : slices;
+  const pageGap = 14;
+  const doc = (
+    <RxDocument data={data} config={flat} channel={channel} qr={qr} styleOverride={styleOverride} letterhead={null} />
+  );
+
   return (
     <div>
-    <div ref={wrapRef} className="rxdz-preview-wrap">
-      <div style={{ width: w * MM_TO_PX * scale, height: h * MM_TO_PX * scale }}>
-        <div ref={pageRef} className="rxdz-page" style={{ width: `${w}mm`, height: `${h}mm`, transform: `scale(${scale})` }}>
-          {data ? (
-            <RxDocument data={data} config={config} channel={channel} qr={qr} styleOverride={styleOverride} letterhead={letterhead} />
-          ) : null}
-          {guides ? (
-            <div className="rxdz-guides">
-              <div className="g-top" style={{ height: `${m.top}mm` }}><span>Top gap {m.top} mm</span></div>
-              <div className="g-bottom" style={{ height: `${m.bottom}mm` }}><span>Bottom gap {m.bottom} mm</span></div>
-              <div className="g-left" style={{ left: `${m.left}mm` }} />
-              <div className="g-right" style={{ right: `${m.right}mm` }} />
-            </div>
-          ) : null}
+      <div ref={wrapRef} className="rxdz-preview-wrap">
+        {/* off-screen copy used only to measure where pages break */}
+        <div ref={measureRef} className="rxdz-measure" style={{ width: `${w}mm` }} aria-hidden="true">
+          {data ? doc : null}
+        </div>
+        <div style={{ width: w * MM_TO_PX * scale, height: (shown.length * (h * MM_TO_PX + pageGap) - pageGap) * scale }}>
+          <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: `${w}mm` }}>
+            {shown.map(([s0, e0], i) => (
+              <div key={i} className="rxdz-page" style={{ width: `${w}mm`, height: `${h}mm`, marginBottom: pageGap }}>
+                {mode === 'LETTERHEAD' && letterhead ? <img className="rxdz-page-lh" src={letterhead} alt="" /> : null}
+                <div className="rxdz-window" style={{ top: `${m.top}mm`, height: e0 - s0 }}>
+                  <div style={{ transform: `translateY(${-s0}px)` }}>{data ? doc : null}</div>
+                </div>
+                {guides ? (
+                  <div className="rxdz-guides">
+                    <div className="g-top" style={{ height: `${m.top}mm` }}><span>Top gap {m.top} mm</span></div>
+                    <div className="g-bottom" style={{ height: `${m.bottom}mm` }}><span>Bottom gap {m.bottom} mm</span></div>
+                    <div className="g-left" style={{ left: `${m.left}mm` }} />
+                    <div className="g-right" style={{ right: `${m.right}mm` }} />
+                    {slices.length > 1 ? <div className="g-pageno">Page {i + 1} of {slices.length}</div> : null}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
-    </div>
-      {pages > 1 && guides ? (
-        <p className="rxdz-overflow">Preview shows page 1. This sample runs to {pages} pages — page 2 onwards keep the same top & bottom gaps. Reduce fixed section heights or text size to fit one page.</p>
+      {slices.length > 1 && guides ? (
+        <p className="rxdz-overflow">
+          This sample prints on {slices.length} pages. Every page keeps the {m.top} mm top and {m.bottom} mm bottom gap — nothing prints inside the red bands.
+        </p>
       ) : null}
     </div>
   );
@@ -630,7 +694,7 @@ export function RxDesignerPage() {
             {meta.templates.map((t) => (
               <button key={t.key} type="button" className="rxdz-tpl" onClick={() => create(t.key)}>
                 <div className="rxdz-tpl-thumb">
-                  {sample ? <PagePreview data={sample} config={t.config} channel="digital" guides={false} maxWidth={200} /> : <LayoutTemplate />}
+                  {sample ? <PagePreview data={sample} config={t.config} channel="digital" guides={false} maxWidth={200} firstPageOnly /> : <LayoutTemplate />}
                 </div>
                 <strong>{t.name}</strong>
                 <span>{t.description}</span>

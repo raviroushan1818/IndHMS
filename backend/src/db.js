@@ -1096,6 +1096,23 @@ const migrateQuery = `
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   );
 
+  -- Case-sheet layouts: medicines table full width (a half-width ℞ column made rows tall
+  -- and spread prescriptions over extra pages). Only touches layouts still using the old arrangement.
+  UPDATE rx_layouts l SET config = jsonb_set(l.config, '{sections}', (
+      SELECT jsonb_agg(
+               CASE WHEN s->>'key' = 'rx' THEN s || '{"column":"full"}'::jsonb
+                    WHEN s->>'key' = 'diet_instructions' THEN s || '{"column":"full"}'::jsonb
+                    ELSE s END
+               ORDER BY CASE WHEN s->>'key' IN ('rx', 'diet_instructions') THEN
+                          (SELECT MAX(o2) FROM jsonb_array_elements(l.config->'sections') WITH ORDINALITY t2(s2, o2)
+                            WHERE s2->>'key' = 'care_advice') + (CASE WHEN s->>'key' = 'rx' THEN 0.1 ELSE 0.2 END)
+                        ELSE ord END)
+      FROM jsonb_array_elements(l.config->'sections') WITH ORDINALITY t(s, ord)),
+    true), version = version + 1, updated_at = CURRENT_TIMESTAMP
+  WHERE l.template_key = 'clinical_case_sheet'
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(l.config->'sections') x WHERE x->>'key' = 'rx' AND x->>'column' = 'left')
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(l.config->'sections') x WHERE x->>'key' = 'care_advice');
+
   -- ===== Operation theatre =====
   CREATE TABLE IF NOT EXISTS ot_rooms (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

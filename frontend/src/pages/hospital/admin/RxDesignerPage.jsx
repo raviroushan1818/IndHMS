@@ -19,6 +19,9 @@ const TABS = [
   ['footer', 'Footer'],
   ['assign', 'Assign'],
 ];
+const WIDTH_OPTIONS = [['full', 'Full width'], ['three_quarters', '¾ width'], ['two_thirds', '⅔ width'], ['half', '½ width'], ['third', '⅓ width'], ['quarter', '¼ width']];
+const GRID_SECTIONS = { patient_details: 4, vitals: 6, general_exam: 6, systemic_exam: 1 };
+
 const MODE_HELP = {
   PREPRINTED: 'Pre-printed letterhead — nothing printed in the top/bottom gaps (use on your printed stationery).',
   LETTERHEAD: 'Uploaded letterhead image as the page background.',
@@ -60,7 +63,7 @@ function Toggle({ label, checked, onChange, hint }) {
 function breakPoints(body) {
   const top = body.getBoundingClientRect().top;
   const sel = [
-    ':scope > *', '.rxd-sec', '.rxd-cols', '.rxd-cols > div > *', '.rxd-group', '.rxd-tbl thead', '.rxd-tbl tbody tr',
+    ':scope > *', '.rxd-sec', '.rxd-row', '.rxd-row > .rxd-cell > *', '.rxd-group', '.rxd-tbl thead', '.rxd-tbl tbody tr',
     '.rxd-list li', '.rxd-sig', '.rxd-footer', '.rxd-gen-by', '.rxd-pd', '.rxd-row6', '.rxd-inline',
   ].join(',');
   const pts = new Set();
@@ -484,6 +487,17 @@ export function RxDesignerPage() {
                     <NumberField label="Shift right" value={cfg.offset_mm.x} min={-20} max={20} step={0.5} onChange={(v) => set('config.offset_mm.x', v)} />
                     <NumberField label="Shift down" value={cfg.offset_mm.y} min={-20} max={20} step={0.5} onChange={(v) => set('config.offset_mm.y', v)} />
                   </div>
+                  <h4>Spacing</h4>
+                  <p className="rxdz-hint">Tighten or loosen the print. Changes show instantly in the preview.</p>
+                  <div className="rxdz-row">
+                    <NumberField label="Between sections" value={cfg.spacing.section_gap_mm} min={0} max={12} step={0.5} onChange={(v) => set('config.spacing.section_gap_mm', v)} />
+                    <NumberField label="Between columns" value={cfg.spacing.column_gap_mm} min={0} max={20} step={0.5} onChange={(v) => set('config.spacing.column_gap_mm', v)} />
+                  </div>
+                  <div className="rxdz-row">
+                    <NumberField label="Between fields ↔" value={cfg.spacing.field_gap_x_mm} min={0} max={15} step={0.5} onChange={(v) => set('config.spacing.field_gap_x_mm', v)} />
+                    <NumberField label="Between field rows ↕" value={cfg.spacing.field_gap_y_mm} min={0} max={8} step={0.25} onChange={(v) => set('config.spacing.field_gap_y_mm', v)} />
+                  </div>
+                  <NumberField label="Label to value" value={cfg.spacing.label_gap_mm} min={0} max={8} step={0.25} onChange={(v) => set('config.spacing.label_gap_mm', v)} />
                   <h4>Print style</h4>
                   <div className="rxdz-row">
                     <label className="rxdz-field"><span>Default content</span>
@@ -494,8 +508,8 @@ export function RxDesignerPage() {
                     </label>
                     <label className="rxdz-field"><span>Section heights</span>
                       <select value={cfg.section_heights} onChange={(e) => set('config.section_heights', e.target.value)}>
-                        <option value="auto">Auto-grow with content</option>
-                        <option value="fixed">Fixed (paper-form look)</option>
+                        <option value="auto">Fit to content (reserve space only on blank pad)</option>
+                        <option value="fixed">Always reserve space (paper-form look)</option>
                       </select>
                     </label>
                   </div>
@@ -557,7 +571,7 @@ export function RxDesignerPage() {
                           </button>
                           <button type="button" className="rxdz-sec-name" onClick={() => setOpenSection(open ? '' : s.key)}>
                             {s.label || cat?.label}
-                            <small>{s.column !== 'full' ? ` · ${s.column}` : ''}{s.group_title ? ` · “${s.group_title}”` : ''}</small>
+                            <small>{s.width && s.width !== 'full' ? ` · ${WIDTH_OPTIONS.find(([v]) => v === s.width)?.[1]}` : ''}{s.group_title ? ` · “${s.group_title}”` : ''}</small>
                           </button>
                           <button type="button" className="rxdz-icon" onClick={() => moveSection(idx, -1)}><ArrowUp size={13} /></button>
                           <button type="button" className="rxdz-icon" onClick={() => moveSection(idx, 1)}><ArrowDown size={13} /></button>
@@ -567,13 +581,25 @@ export function RxDesignerPage() {
                             <label className="rxdz-field"><span>Label</span><input value={s.label} onChange={(e) => setSection(idx, { label: e.target.value })} /></label>
                             <label className="rxdz-field"><span>Heading above (group title)</span><input value={s.group_title || ''} onChange={(e) => setSection(idx, { group_title: e.target.value })} placeholder="e.g. SYSTEMIC EXAMINATION" /></label>
                             <div className="rxdz-row">
-                              <label className="rxdz-field"><span>Position</span>
-                                <select value={s.column} onChange={(e) => setSection(idx, { column: e.target.value })}>
-                                  <option value="full">Full width</option><option value="left">Left column</option><option value="right">Right column</option>
+                              <label className="rxdz-field"><span>Width</span>
+                                <select value={s.width || 'full'} onChange={(e) => setSection(idx, { width: e.target.value, column: 'full' })}>
+                                  {WIDTH_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                                 </select>
+                                <small>Part-width sections next to each other share one line.</small>
                               </label>
-                              <NumberField label="Min height (fixed mode)" value={s.min_height_mm || 0} onChange={(v) => setSection(idx, { min_height_mm: v })} />
+                              {GRID_SECTIONS[s.key] ? (
+                                <NumberField label="Fields per row" suffix="" min={1} max={8} value={s.cols || GRID_SECTIONS[s.key]} onChange={(v) => setSection(idx, { cols: Math.round(v) })} />
+                              ) : (
+                                <label className="rxdz-field"><span>Label</span>
+                                  <select value={s.label_position || 'auto'} onChange={(e) => setSection(idx, { label_position: e.target.value })}>
+                                    <option value="auto">Auto (same line if short)</option>
+                                    <option value="inline">Same line as text</option>
+                                    <option value="above">Above the text</option>
+                                  </select>
+                                </label>
+                              )}
                             </div>
+                            <NumberField label="Reserved height (blank pad / fixed mode)" value={s.min_height_mm || 0} min={0} max={80} onChange={(v) => setSection(idx, { min_height_mm: v })} />
                             {cat?.fields ? (
                               <div className="rxdz-fields">
                                 {cat.fields.map(([k, l]) => (

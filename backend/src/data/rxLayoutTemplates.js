@@ -33,6 +33,10 @@ const SECTION_CATALOG = [
   { key: 'signature', label: 'Doctor signature' },
 ];
 
+/** Fields per row for grid sections. */
+const DEFAULT_COLS = { patient_details: 4, vitals: 6, general_exam: 6, systemic_exam: 1 };
+const WIDTHS = { full: 1, three_quarters: 0.75, two_thirds: 2 / 3, half: 0.5, third: 1 / 3, quarter: 0.25 };
+
 function S(key, opts = {}) {
   const cat = SECTION_CATALOG.find((s) => s.key === key);
   return {
@@ -40,6 +44,9 @@ function S(key, opts = {}) {
     label: opts.label || cat.label,
     visible: opts.visible !== false,
     column: opts.column || 'full',
+    width: opts.width || (opts.column === 'left' || opts.column === 'right' ? 'half' : 'full'),
+    cols: opts.cols || DEFAULT_COLS[key] || 0,
+    label_position: opts.label_position || 'auto',
     group_title: opts.group_title || '',
     min_height_mm: opts.min_height_mm || 0,
     fields: cat.fields ? Object.fromEntries(cat.fields.map(([k]) => [k, opts.hideFields?.includes(k) ? false : true])) : undefined,
@@ -84,7 +91,9 @@ const BASE = {
     columns: { dose: true, frequency: true, timing: true, duration: true, quantity: true, instructions: true },
   },
   print_style: 'FILLED',
+  /** auto = reserved heights only on the blank pad; fixed = always reserve them */
   section_heights: 'auto',
+  spacing: { section_gap_mm: 1.8, column_gap_mm: 6, field_gap_x_mm: 4, field_gap_y_mm: 1, label_gap_mm: 1.5 },
   watermark: { reprint_enabled: true, reprint_text: 'DUPLICATE COPY' },
 };
 
@@ -99,18 +108,19 @@ const TEMPLATES = [
       header: { ...BASE.header, print_mode: 'PREPRINTED', digital_mode: 'BUILT_IN', rule_below: true, title: '' },
       footer: { ...BASE.footer, show_qr: false, show_generated_by: false, footer_rule: false },
       typography: { ...BASE.typography, base_pt: 8.5, heading_color: '#1d4e89' },
-      section_heights: 'fixed',
+      section_heights: 'auto',
+      spacing: { section_gap_mm: 1.5, column_gap_mm: 5, field_gap_x_mm: 4, field_gap_y_mm: 1, label_gap_mm: 1.5 },
       sections: [
         S('patient_details', { group_title: 'Patient Details', hideFields: ['abha', 'department', 'doctor', 'rx_no'] }),
         S('vitals'),
         S('general_exam'),
         S('allergies', { visible: false }),
         S('chief_complaint', { min_height_mm: 10 }),
-        S('pmh', { min_height_mm: 8 }),
-        S('past_medication', { min_height_mm: 8 }),
-        S('family_history', { min_height_mm: 8 }),
+        S('pmh', { width: 'third', min_height_mm: 8 }),
+        S('past_medication', { width: 'third', min_height_mm: 8 }),
+        S('family_history', { width: 'third', min_height_mm: 8 }),
         S('investigations', { min_height_mm: 18 }),
-        S('systemic_exam', { group_title: 'Systemic Examination', min_height_mm: 30 }),
+        S('systemic_exam', { group_title: 'Systemic Examination', cols: 2, min_height_mm: 30 }),
         S('diagnosis', { group_title: 'Diagnosis & Treatment', column: 'left', min_height_mm: 10 }),
         S('care_advice', { column: 'right', min_height_mm: 18 }),
         S('rx', { min_height_mm: 35 }),
@@ -225,11 +235,19 @@ function normalizeConfig(cfg) {
     typography: { ...base.typography, ...(c.typography || {}) },
     rx_table: { ...base.rx_table, ...(c.rx_table || {}), columns: { ...base.rx_table.columns, ...(c.rx_table?.columns || {}) } },
     watermark: { ...base.watermark, ...(c.watermark || {}) },
+    spacing: { ...base.spacing, ...(c.spacing || {}) },
   };
   const sections = Array.isArray(c.sections) && c.sections.length ? c.sections : base.sections;
   const keys = new Set(sections.map((s) => s.key));
   merged.sections = [
-    ...sections.filter((s) => SECTION_CATALOG.some((x) => x.key === s.key)),
+    ...sections
+      .filter((s) => SECTION_CATALOG.some((x) => x.key === s.key))
+      .map((s) => ({
+        ...s,
+        width: WIDTHS[s.width] ? s.width : s.column === 'left' || s.column === 'right' ? 'half' : 'full',
+        cols: Number(s.cols) > 0 ? Number(s.cols) : DEFAULT_COLS[s.key] || 0,
+        label_position: ['auto', 'inline', 'above'].includes(s.label_position) ? s.label_position : 'auto',
+      })),
     ...SECTION_CATALOG.filter((x) => !keys.has(x.key)).map((x) => S(x.key, { visible: false })),
   ];
   if (merged.page.size !== 'CUSTOM' && PAGE_SIZES[merged.page.size]) {
@@ -238,4 +256,4 @@ function normalizeConfig(cfg) {
   return merged;
 }
 
-module.exports = { SECTION_CATALOG, TEMPLATES, PAGE_SIZES, FONTS, templateByKey, normalizeConfig };
+module.exports = { SECTION_CATALOG, TEMPLATES, PAGE_SIZES, FONTS, WIDTHS, DEFAULT_COLS, templateByKey, normalizeConfig };

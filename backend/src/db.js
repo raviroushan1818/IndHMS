@@ -1113,6 +1113,23 @@ const migrateQuery = `
     AND EXISTS (SELECT 1 FROM jsonb_array_elements(l.config->'sections') x WHERE x->>'key' = 'rx' AND x->>'column' = 'left')
     AND EXISTS (SELECT 1 FROM jsonb_array_elements(l.config->'sections') x WHERE x->>'key' = 'care_advice');
 
+  -- Case-sheet layouts (one-time): typed prints no longer reserve handwriting space, and
+  -- PMH / Past medication / Family history share one line. layout_rev makes it run exactly once
+  -- per existing layout; layouts created afterwards default to the new revision.
+  ALTER TABLE rx_layouts ADD COLUMN IF NOT EXISTS layout_rev INT NOT NULL DEFAULT 1;
+  UPDATE rx_layouts l SET config = jsonb_set(
+      jsonb_set(l.config || '{"section_heights":"auto"}'::jsonb, '{sections}', (
+        SELECT jsonb_agg(
+                 CASE WHEN s->>'key' IN ('pmh', 'past_medication', 'family_history') THEN s || '{"width":"third"}'::jsonb
+                      WHEN s->>'key' = 'systemic_exam' THEN s || '{"cols":2}'::jsonb
+                      ELSE s END ORDER BY ord)
+        FROM jsonb_array_elements(l.config->'sections') WITH ORDINALITY t(s, ord))),
+      '{spacing}', '{"section_gap_mm":1.5,"column_gap_mm":5,"field_gap_x_mm":4,"field_gap_y_mm":1,"label_gap_mm":1.5}'::jsonb),
+    version = version + 1, updated_at = CURRENT_TIMESTAMP
+  WHERE l.template_key = 'clinical_case_sheet' AND l.layout_rev < 2;
+  UPDATE rx_layouts SET layout_rev = 2 WHERE layout_rev < 2;
+  ALTER TABLE rx_layouts ALTER COLUMN layout_rev SET DEFAULT 2;
+
   -- ===== Operation theatre =====
   CREATE TABLE IF NOT EXISTS ot_rooms (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

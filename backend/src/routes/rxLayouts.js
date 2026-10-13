@@ -7,7 +7,7 @@ const { asyncHandler } = require('../middleware/error');
 const { requireAuth, requireTenant, requireRoles } = require('../middleware/auth');
 const { auditLog } = require('../utils/audit');
 const { saveLabFile, deleteStoredFile } = require('../utils/objectStorage');
-const { templateByKey, normalizeConfig, TEMPLATES } = require('../data/rxLayoutTemplates');
+const { templateByKey, normalizeConfig, TEMPLATES, WIDTHS } = require('../data/rxLayoutTemplates');
 const { ensureTenantLayouts, resolveLayout, fileAsDataUrl, loadHospital, loadDoctorProfile } = require('../services/rxService');
 
 const router = express.Router();
@@ -62,10 +62,20 @@ function sanitizeConfig(raw) {
     ...s,
     label: String(s.label || '').slice(0, 80),
     group_title: String(s.group_title || '').slice(0, 80),
-    column: ['full', 'left', 'right'].includes(s.column) ? s.column : 'full',
+    column: 'full',
+    width: WIDTHS[s.width] ? s.width : 'full',
+    cols: s.cols ? clampNum(s.cols, 1, 8, 1) : 0,
+    label_position: ['auto', 'inline', 'above'].includes(s.label_position) ? s.label_position : 'auto',
     min_height_mm: clampNum(s.min_height_mm, 0, 200, 0),
     visible: s.visible !== false,
   }));
+  c.spacing = {
+    section_gap_mm: clampNum(c.spacing.section_gap_mm, 0, 20, 1.8),
+    column_gap_mm: clampNum(c.spacing.column_gap_mm, 0, 30, 6),
+    field_gap_x_mm: clampNum(c.spacing.field_gap_x_mm, 0, 20, 4),
+    field_gap_y_mm: clampNum(c.spacing.field_gap_y_mm, 0, 10, 1),
+    label_gap_mm: clampNum(c.spacing.label_gap_mm, 0, 10, 1.5),
+  };
   for (const k of ['title', 'tagline']) c.header[k] = String(c.header[k] || '').slice(0, 120);
   c.footer.text = String(c.footer.text || '').slice(0, 400);
   return c;

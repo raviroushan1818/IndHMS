@@ -67,23 +67,25 @@ export const RXD_CSS = `
 .rxd-rule { border: 0; border-top: 0.5mm solid var(--rxd-accent); margin: 2mm 0 2.5mm; }
 .rxd-rule-thin { border: 0; border-top: 0.25mm solid #999; margin: 2mm 0; }
 .rxd-group { font-weight: 700; color: var(--rxd-head); text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.95em; margin: 3mm 0 1.2mm; }
-.rxd-sec { margin: 0 0 1.8mm; break-inside: avoid; page-break-inside: avoid; }
+.rxd-sec { margin: 0 0 var(--rxd-sec-gap); break-inside: avoid; page-break-inside: avoid; }
 .rxd-sec.rx-sec { break-inside: auto; page-break-inside: auto; }
 .rxd-label { font-weight: 700; color: #222; }
 .rxd.upper .rxd-label { text-transform: uppercase; font-size: 0.86em; letter-spacing: 0.02em; }
 .rxd-val { white-space: pre-wrap; }
-.rxd-inline { display: flex; gap: 2mm; }
+.rxd-inline { display: flex; gap: var(--rxd-label-gap); }
 .rxd-inline .rxd-label { white-space: nowrap; }
 .rxd-blank-line { border-bottom: 0.2mm dotted #999; min-height: 5mm; flex: 1; }
-.rxd-grid { display: grid; gap: 1mm 4mm; }
-.rxd-pd { display: flex; gap: 4mm; }
-.rxd-pd .rxd-grid { flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rxd-grid { display: grid; gap: var(--rxd-fy) var(--rxd-fx); }
+.rxd-pd { display: flex; gap: var(--rxd-fx); }
+.rxd-pd .rxd-grid { flex: 1; }
 .rxd-photo { width: 22mm; height: 26mm; border: 0.25mm solid #999; display: flex; align-items: center; justify-content: center; font-size: 0.75em; color: #777; overflow: hidden; flex-shrink: 0; }
 .rxd-photo img { width: 100%; height: 100%; object-fit: cover; }
-.rxd-row6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1mm 3mm; }
-.rxd-kv { display: flex; gap: 1.5mm; min-width: 0; }
+.rxd-sec.rxd-fgrid { display: grid; gap: var(--rxd-fy) var(--rxd-fx); }
+.rxd-kv { display: flex; gap: var(--rxd-label-gap); min-width: 0; }
+.rxd-kv > .rxd-label, .rxd-inline > .rxd-label { white-space: nowrap; flex-shrink: 0; }
 .rxd-kv .rxd-val { overflow-wrap: anywhere; }
-.rxd-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; margin-bottom: 1.8mm; }
+.rxd-row { display: flex; gap: var(--rxd-col-gap); align-items: flex-start; }
+.rxd-row > .rxd-cell { min-width: 0; }
 .rxd-allergy { color: #b00020; font-weight: 600; }
 .rxd-sym { font-size: 1.9em; font-weight: 700; font-family: 'Times New Roman', serif; color: var(--rxd-accent); line-height: 1; margin: 1mm 0; }
 .rxd-tbl { width: 100%; border-collapse: collapse; font-size: 0.95em; }
@@ -95,7 +97,7 @@ export const RXD_CSS = `
 .rxd-local { font-size: 0.92em; color: #333; margin-top: 0.5mm; font-family: 'Noto Sans Devanagari', var(--rxd-font); }
 .rxd-list li { margin-bottom: 1.6mm; break-inside: avoid; }
 .rxd-list { padding-left: 5mm; margin: 0; }
-.rxd-sig { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 6mm; gap: 6mm; break-inside: avoid; page-break-inside: avoid; }
+.rxd-sig { display: flex; justify-content: space-between; align-items: flex-end; margin-top: calc(var(--rxd-sec-gap) + 1.5mm); gap: 6mm; break-inside: avoid; page-break-inside: avoid; }
 .rxd-sig-box { text-align: center; min-width: 50mm; }
 .rxd-sig-box img { max-height: 16mm; max-width: 50mm; object-fit: contain; }
 .rxd-sig-line { border-top: 0.25mm solid #333; margin-top: 1mm; padding-top: 1mm; font-size: 0.85em; }
@@ -128,12 +130,14 @@ function KV({ label, value, blank }) {
 
 function TextSection({ sec, value, blank, fixed }) {
   const minH = fixed && sec.min_height_mm ? `${sec.min_height_mm}mm` : undefined;
-  const inline = !String(value || '').includes('\n') && String(value || '').length < 90 && !blank;
+  const short = !String(value || '').includes('\n') && String(value || '').length < 90;
+  // In narrow (< ½ width) cells a same-line label would squeeze the text, so "auto" puts it above.
+  const inline = sec.label_position === 'inline' || (sec.label_position !== 'above' && !sec._narrow && short && !blank);
   if (inline) {
     return (
       <div className="rxd-sec rxd-inline" style={{ minHeight: minH }}>
         <span className="rxd-label">{sec.label}:</span>
-        <span className="rxd-val">{value || ''}</span>
+        {blank ? <span className="rxd-blank-line" /> : <span className="rxd-val">{value || ''}</span>}
       </div>
     );
   }
@@ -151,6 +155,8 @@ function TextSection({ sec, value, blank, fixed }) {
     </div>
   );
 }
+
+const SECTION_WIDTH = { full: 1, three_quarters: 0.75, two_thirds: 2 / 3, half: 0.5, third: 1 / 3, quarter: 0.25 };
 
 const PD_FIELDS = [
   ['name', 'Name', (d) => d.patient?.name],
@@ -256,17 +262,19 @@ function RxItems({ items, cfg, blank }) {
 }
 
 function renderSection(sec, d, cfg, blank) {
-  const fixed = cfg.section_heights === 'fixed';
+  // Reserved heights are handwriting space: always on the blank pad, on typed prints only in "fixed" mode.
+  const fixed = cfg.section_heights === 'fixed' || blank;
   const cs = d.case_sheet || {};
+  const gridCols = (n) => ({ gridTemplateColumns: `repeat(${Math.max(1, n)}, minmax(0, 1fr))` });
   const f = sec.fields || {};
   switch (sec.key) {
     case 'patient_details': {
       const list = PD_FIELDS.filter(([k]) => f[k] !== false);
       return (
         <div className="rxd-sec rxd-pd">
-          <div className="rxd-grid">
+          <div className="rxd-grid" style={gridCols(sec.cols || 4)}>
             {list.map(([k, label, get]) => (
-              <div key={k} style={k === 'address' ? { gridColumn: 'span 2' } : undefined}>
+              <div key={k} style={k === 'address' && (sec.cols || 4) > 1 ? { gridColumn: 'span 2' } : undefined}>
                 <KV label={label} value={get(d)} blank={blank} />
               </div>
             ))}
@@ -280,7 +288,7 @@ function renderSection(sec, d, cfg, blank) {
     case 'vitals': {
       const all = [['weight', 'WT'], ['bp', 'BP'], ['pulse', 'PR'], ['spo2', 'SpO2'], ['temp', 'Temp'], ['lmp', 'LMP Date']];
       return (
-        <div className="rxd-sec rxd-row6">
+        <div className="rxd-sec rxd-fgrid" style={gridCols(sec.cols || 6)}>
           {all.filter(([k]) => f[k] !== false).map(([k, label]) => (
             <KV key={k} label={label} value={k === 'lmp' ? fmtDate(d.vitals?.lmp) : d.vitals?.[k]} blank={blank} />
           ))}
@@ -290,7 +298,7 @@ function renderSection(sec, d, cfg, blank) {
     case 'general_exam': {
       const all = [['pallor', 'Pallor'], ['edema', 'Edema'], ['icterus', 'Icterus'], ['cyanosis', 'Cyanosis'], ['clubbing', 'Clubbing'], ['tongue', 'Tongue']];
       return (
-        <div className="rxd-sec rxd-row6">
+        <div className="rxd-sec rxd-fgrid" style={gridCols(sec.cols || 6)}>
           {all.filter(([k]) => f[k] !== false).map(([k, label]) => (
             <KV key={k} label={label} value={cs[k]} blank={blank} />
           ))}
@@ -300,9 +308,9 @@ function renderSection(sec, d, cfg, blank) {
     case 'systemic_exam': {
       const all = [['pa', 'P/A'], ['cns', 'CNS'], ['cvs', 'CVS'], ['chest', 'Chest'], ['local', 'Local Examination Findings']];
       return (
-        <div className="rxd-sec" style={{ minHeight: fixed && sec.min_height_mm ? `${sec.min_height_mm}mm` : undefined }}>
+        <div className="rxd-sec rxd-fgrid" style={{ ...gridCols(sec.cols || 1), minHeight: fixed && sec.min_height_mm ? `${sec.min_height_mm}mm` : undefined }}>
           {all.filter(([k]) => f[k] !== false).map(([k, label]) => (
-            <div key={k} className="rxd-inline" style={{ marginBottom: '0.8mm' }}>
+            <div key={k} className="rxd-inline">
               <span className="rxd-label">{label}:</span>
               <Val blank={blank}>{cs[k]}</Val>
             </div>
@@ -425,17 +433,17 @@ export function RxDocument({ data, config, channel = 'print', forPrint = false, 
   const visible = cfg.sections.filter((s) => s.visible !== false);
   const sigSec = visible.find((s) => s.key === 'signature');
 
-  // group consecutive left/right sections into two-column blocks
+  // Pack consecutive part-width sections into rows (e.g. three ⅓ sections share one line).
   const blocks = [];
   for (const s of visible) {
     if (s.key === 'signature') continue;
-    if (s.column === 'left' || s.column === 'right') {
-      const last = blocks[blocks.length - 1];
-      if (last && last.type === 'cols') last[s.column].push(s);
-      else blocks.push({ type: 'cols', left: s.column === 'left' ? [s] : [], right: s.column === 'right' ? [s] : [] });
-    } else {
-      blocks.push({ type: 'full', sec: s });
-    }
+    const w = SECTION_WIDTH[s.width] || (s.column === 'left' || s.column === 'right' ? 0.5 : 1);
+    const last = blocks[blocks.length - 1];
+    if (w >= 1) blocks.push({ type: 'full', sec: s });
+    else if (last && last.type === 'row' && last.used + w <= 1.001) {
+      last.items.push({ s, w });
+      last.used += w;
+    } else blocks.push({ type: 'row', items: [{ s, w }], used: w });
   }
 
   const sectionWithGroup = (s) => (
@@ -450,6 +458,11 @@ export function RxDocument({ data, config, channel = 'print', forPrint = false, 
     '--rxd-lh': cfg.typography.line_height,
     '--rxd-head': cfg.typography.heading_color,
     '--rxd-accent': cfg.typography.accent_color,
+    '--rxd-sec-gap': `${cfg.spacing?.section_gap_mm ?? 1.8}mm`,
+    '--rxd-col-gap': `${cfg.spacing?.column_gap_mm ?? 6}mm`,
+    '--rxd-fx': `${cfg.spacing?.field_gap_x_mm ?? 4}mm`,
+    '--rxd-fy': `${cfg.spacing?.field_gap_y_mm ?? 1}mm`,
+    '--rxd-label-gap': `${cfg.spacing?.label_gap_mm ?? 1.5}mm`,
     '--rxd-font': FONT_STACK[cfg.typography.font] || FONT_STACK.Inter,
     '--rxd-page-w': `${w}mm`,
     '--rxd-page-h': `${h}mm`,
@@ -491,13 +504,14 @@ export function RxDocument({ data, config, channel = 'print', forPrint = false, 
                 b.type === 'full' ? (
                   sectionWithGroup(b.sec)
                 ) : (
-                  <React.Fragment key={`cols-${i}`}>
-                    {[...b.left, ...b.right].find((s) => s.group_title) ? (
-                      <div className="rxd-group">{[...b.left, ...b.right].find((s) => s.group_title).group_title}</div>
-                    ) : null}
-                    <div className="rxd-cols">
-                      <div>{b.left.map((s) => <React.Fragment key={s.key}>{renderSection(s, d, cfg, blank)}</React.Fragment>)}</div>
-                      <div>{b.right.map((s) => <React.Fragment key={s.key}>{renderSection(s, d, cfg, blank)}</React.Fragment>)}</div>
+                  <React.Fragment key={`row-${i}`}>
+                    {b.items.find((x) => x.s.group_title) ? <div className="rxd-group">{b.items.find((x) => x.s.group_title).s.group_title}</div> : null}
+                    <div className="rxd-row">
+                      {b.items.map(({ s: sec, w }) => (
+                        <div key={sec.key} className="rxd-cell" style={{ flex: `0 0 calc(${(w * 100).toFixed(3)}% - ${(1 - w).toFixed(3)} * var(--rxd-col-gap))` }}>
+                          {renderSection({ ...sec, _narrow: w < 0.5 }, d, cfg, blank)}
+                        </div>
+                      ))}
                     </div>
                   </React.Fragment>
                 )
@@ -518,7 +532,7 @@ export function RxDocument({ data, config, channel = 'print', forPrint = false, 
                   </div>
                   {sigSec && cfg.footer.show_signature ? (
                     <div className="rxd-sig-box">
-                      {!blank && d.doctor?.signature ? <img src={d.doctor.signature} alt="" /> : <div style={{ height: '12mm' }} />}
+                      {!blank && d.doctor?.signature ? <img src={d.doctor.signature} alt="" /> : <div style={{ height: blank ? '12mm' : '8mm' }} />}
                       <div className="rxd-sig-line">
                         {!blank && d.doctor ? (
                           <>

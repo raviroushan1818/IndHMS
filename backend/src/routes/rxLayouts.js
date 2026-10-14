@@ -98,6 +98,35 @@ function sanitizeConfig(raw) {
     field_gap_y_mm: clampNum(c.spacing.field_gap_y_mm, 0, 10, 1),
     label_gap_mm: clampNum(c.spacing.label_gap_mm, 0, 10, 1.5),
   };
+  const fz = c.free_zone && typeof c.free_zone === 'object' ? c.free_zone : null;
+  c.free_zone = fz
+    ? {
+        enabled: Boolean(fz.enabled),
+        height_mm: clampNum(fz.height_mm, 5, 250, 40),
+        items: (Array.isArray(fz.items) ? fz.items : [])
+          .filter((it) => it && /^[a-z_]+(\.[a-z_]+)?$/.test(String(it.field || '')) && String(it.field).length <= 40)
+          .slice(0, 120)
+          .map((it) => {
+            const o = {
+              id: String(it.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 24) || Math.random().toString(36).slice(2, 10),
+              field: it.field,
+              x_mm: clampNum(it.x_mm, 0, 400, 0),
+              y_mm: clampNum(it.y_mm, 0, 250, 0),
+              w_mm: clampNum(it.w_mm, 3, 400, 40),
+            };
+            if (it.h_mm != null && it.h_mm !== '') o.h_mm = clampNum(it.h_mm, 2, 250, 6);
+            if (it.font_pt != null && it.font_pt !== '') o.font_pt = clampNum(it.font_pt, 5, 24, 9);
+            if (typeof it.label === 'string') o.label = it.label.slice(0, 60);
+            if (typeof it.text === 'string') o.text = it.text.slice(0, 300);
+            if (it.show_label === false) o.show_label = false;
+            if (it.label_above) o.label_above = true;
+            if (it.bold) o.bold = true;
+            if (['center', 'right'].includes(it.align)) o.align = it.align;
+            if (HEX.test(String(it.color || ''))) o.color = it.color;
+            return o;
+          }),
+      }
+    : { enabled: false, height_mm: 40, items: [] };
   for (const k of ['title', 'tagline']) c.header[k] = String(c.header[k] || '').slice(0, 120);
   c.footer.text = String(c.footer.text || '').slice(0, 400);
   return c;

@@ -106,3 +106,8 @@
 .rxfb-field input[type='text'], .rxfb-field input:not([type]) { width: 104px; border: none; font-size: 0.78rem; color: #12202a; background: transparent; }
 .rxfb-chip { border: 1px dashed var(--dz-border); background: transparent; border-radius: 999px; padding: 2px 9px; font-size: 0.75rem; color: var(--dz-muted); cursor: pointer; }
 .rxfb-chip:hover { border-color: var(--dz-accent); color: var(--dz-accent); }
+
+.rxfb-select { height: 28px; border: 1px solid var(--dz-border); border-radius: 6px; padding: 0 6px; font-size: 0.78rem; background: #fff; color: #12202a; }
+.rxfb-check { display: inline-flex; align-items: center; gap: 4px; font-size: 0.78rem; color: #334155; }
+.rxfb-warn { color: #b45309; font-size: 0.78rem; }
+.rxfb-name svg { vertical-align: -2px; }

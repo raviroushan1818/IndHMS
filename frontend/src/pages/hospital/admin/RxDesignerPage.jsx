@@ -8,6 +8,7 @@ import { RxDocument, RXD_CSS, fontLinks } from '../../../components/rx/RxDocumen
 import { printCalibration, printPrescription, qrFor, pageSize } from '../../../components/rx/printRx';
 import { Modal } from '../../../components/rx/Modal';
 import { FormatBar } from './RxFormatBar';
+import { freeId, itemsFromSection } from '../../../components/rx/FreeZone';
 import '../../../components/rx/rx.css';
 import './rxDesigner.css';
 
@@ -326,11 +327,81 @@ export function RxDesignerPage() {
     setDrop,
     move: moveTo,
     patchSection,
+    patchFree: (id, patch, opts) => update((n) => {
+      const z = n.config.free_zone;
+      const it = z?.items?.find((x) => x.id === id);
+      if (it) Object.assign(it, patch);
+      return n;
+    }, opts),
+    patchZone: (patch, opts) => update((n) => {
+      n.config.free_zone = { enabled: true, height_mm: 40, items: [], ...(n.config.free_zone || {}), ...patch };
+      return n;
+    }, opts),
     renameField: (key, fk, text) => {
       const sec = draftRef.current?.config.sections.find((x) => x.key === key);
       patchSection(key, { field_labels: { ...(sec?.field_labels || {}), [fk]: text } });
     },
   }), [selected, dragKey, drop, moveTo, patchSection]);
+
+  const contentWidthMm = cfg ? (cfg.page.orientation === 'landscape' ? cfg.page.height_mm : cfg.page.width_mm) - cfg.margins_mm.left - cfg.margins_mm.right : 180;
+  const free = {
+    enable: () => update((n) => {
+      n.config.free_zone = { height_mm: 40, items: [], ...(n.config.free_zone || {}), enabled: true };
+      return n;
+    }),
+    disable: () => update((n) => {
+      if (n.config.free_zone) n.config.free_zone.enabled = false;
+      return n;
+    }),
+    add: (field) => {
+      const id = freeId();
+      update((n) => {
+        const z = n.config.free_zone || { height_mm: 40, items: [] };
+        z.enabled = true;
+        const y = (z.items || []).reduce((mx, it) => Math.max(mx, it.y_mm + (it.h_mm || 5) + 1), 0);
+        const isPhoto = field === 'patient.photo';
+        z.items = [...(z.items || []), {
+          id, field, x_mm: isPhoto ? +(contentWidthMm - 22).toFixed(1) : 0, y_mm: isPhoto ? 0 : y, w_mm: isPhoto ? 22 : 60,
+          ...(isPhoto ? { h_mm: 26 } : {}), ...(field === 'text' ? { text: 'Your text', show_label: false } : {}),
+        }];
+        z.height_mm = Math.max(z.height_mm, (isPhoto ? 27 : y + 6));
+        n.config.free_zone = z;
+        return n;
+      });
+      setSelected(`free:${id}`);
+    },
+    remove: (id) => {
+      update((n) => {
+        n.config.free_zone.items = n.config.free_zone.items.filter((x) => x.id !== id);
+        return n;
+      });
+      setSelected('free_zone');
+    },
+    duplicate: (id) => {
+      const nid = freeId();
+      update((n) => {
+        const it = n.config.free_zone.items.find((x) => x.id === id);
+        if (it) n.config.free_zone.items.push({ ...it, id: nid, y_mm: it.y_mm + 6 });
+        n.config.free_zone.height_mm = Math.max(n.config.free_zone.height_mm, (it?.y_mm || 0) + 12);
+        return n;
+      });
+      setSelected(`free:${nid}`);
+    },
+    fromSection: (key) => {
+      update((n) => {
+        const sec = n.config.sections.find((x) => x.key === key);
+        const z = n.config.free_zone || { height_mm: 10, items: [] };
+        const { items, height } = itemsFromSection(sec, z, contentWidthMm);
+        z.items = [...(z.items || []), ...items];
+        z.height_mm = Math.max(z.height_mm || 10, height + 1);
+        z.enabled = true;
+        n.config.free_zone = z;
+        sec.visible = false;
+        return n;
+      });
+      setSelected('free_zone');
+    },
+  };
 
   useEffect(() => {
     const onKey = (e) => {
@@ -344,7 +415,24 @@ export function RxDesignerPage() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !typing) {
         e.preventDefault();
         redo();
-      } else if (!typing && selected && (e.key === 'Delete' || e.key === 'Backspace')) {
+      } else if (!typing && selected.startsWith('free:') && e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        const id = selected.slice(5);
+        const it = draftRef.current.config.free_zone?.items?.find((x) => x.id === id);
+        if (!it) return;
+        const st = e.shiftKey ? 5 : e.altKey ? 0.1 : 0.5;
+        const dx = e.key === 'ArrowLeft' ? -st : e.key === 'ArrowRight' ? st : 0;
+        const dy = e.key === 'ArrowUp' ? -st : e.key === 'ArrowDown' ? st : 0;
+        update((n) => {
+          const t = n.config.free_zone.items.find((x) => x.id === id);
+          t.x_mm = Math.max(0, +(t.x_mm + dx).toFixed(1));
+          t.y_mm = Math.max(0, +(t.y_mm + dy).toFixed(1));
+          return n;
+        }, { coalesce: true });
+      } else if (!typing && selected.startsWith('free:') && (e.key === 'Delete' || e.key === 'Backspace')) {
+        e.preventDefault();
+        free.remove(selected.slice(5));
+      } else if (!typing && selected && selected !== 'free_zone' && (e.key === 'Delete' || e.key === 'Backspace')) {
         e.preventDefault();
         patchSection(selected, { visible: false });
         setSelected('');
@@ -360,7 +448,7 @@ export function RxDesignerPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, undo, redo, patchSection, update]);
+  });
 
   const set = (path, value) => {
     update((d) => {
@@ -566,6 +654,10 @@ export function RxDesignerPage() {
                 onSelect={setSelected}
                 patchSection={patchSection}
                 renameField={edit.renameField}
+                free={free}
+                patchFree={edit.patchFree}
+                patchZone={edit.patchZone}
+                contentWidthMm={contentWidthMm}
                 update={update}
                 undo={undo}
                 redo={redo}

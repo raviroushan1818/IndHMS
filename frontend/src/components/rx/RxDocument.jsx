@@ -1,4 +1,5 @@
 import React, { createContext, useContext } from 'react';
+import { FreeZone, FREE_CSS } from './FreeZone';
 
 /** Designer edit mode (click to select, double-click labels to rename, drag to move/resize). */
 const EditCtx = createContext(null);
@@ -130,6 +131,7 @@ export const RXD_CSS = `
 .rxd-resize { position: absolute; top: 0; bottom: 0; right: -1.2mm; width: 2.2mm; cursor: ew-resize; z-index: 15; display: none; }
 .rxd-resize::after { content: ''; position: absolute; top: 30%; bottom: 30%; left: 0.8mm; width: 0.6mm; border-radius: 0.3mm; background: #0d9488; }
 .rxd-editing .rxd-blk.sel > .rxd-resize { display: block; }
+${FREE_CSS}
 .rxd-tag { position: absolute; top: -3.6mm; left: 0; font: 600 2.6mm/3mm sans-serif; color: #fff; background: #0d9488; padding: 0 1mm; border-radius: 0.6mm; z-index: 16; pointer-events: none; white-space: nowrap; }
 `;
 
@@ -626,6 +628,7 @@ export function RxDocument({ data, config, channel = 'print', forPrint = false, 
 }
 
 function RxDocumentInner({ data, config, channel, forPrint, qr, styleOverride, letterhead, editing }) {
+  const editCtx = useContext(EditCtx);
   const cfg = config;
   const d = data || {};
   const blank = (styleOverride || cfg.print_style) === 'BLANK';
@@ -704,6 +707,7 @@ function RxDocumentInner({ data, config, channel, forPrint, qr, styleOverride, l
               {mode === 'BUILT_IN' ? <Header d={d} cfg={cfg} /> : null}
               {mode === 'BUILT_IN' && cfg.header.rule_below ? <hr className="rxd-rule" /> : null}
               {mode !== 'BUILT_IN' && cfg.header.rule_below ? <hr className="rxd-rule-thin" /> : null}
+              {cfg.free_zone?.enabled ? <FreeZone zone={cfg.free_zone} d={d} blank={blank} widthMm={w - m.left - m.right} edit={editCtx} /> : null}
               {blocks.map((b, i) =>
                 b.type === 'full' ? (
                   sectionWithGroup(b.sec)

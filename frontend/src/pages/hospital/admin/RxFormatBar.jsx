@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { FREE_FIELDS, FREE_FIELD_MAP, SECTION_FREE_FIELDS } from '../../../components/rx/FreeZone';
 import {
-  AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Bold, EyeOff, MousePointerClick, Redo2, Square, Undo2,
+  AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Bold, Copy, EyeOff, LayoutDashboard, MousePointerClick, Move, Redo2, Square, Trash2, Undo2,
 } from 'lucide-react';
 
 const WIDTHS = [['quarter', '¼'], ['third', '⅓'], ['half', '½'], ['two_thirds', '⅔'], ['three_quarters', '¾'], ['full', 'Full']];
@@ -21,7 +22,106 @@ function CommitInput({ value, onCommit, ...rest }) {
   );
 }
 
-export function FormatBar({ cfg, catalog, selected, onSelect, patchSection, renameField, update, undo, redo, canUndo, canRedo }) {
+function AddFieldSelect({ onAdd, used }) {
+  const groups = [...new Set(FREE_FIELDS.map((f) => f[2]))];
+  return (
+    <select className="rxfb-select" value="" onChange={(e) => e.target.value && onAdd(e.target.value)}>
+      <option value="">+ Add element…</option>
+      {groups.map((g) => (
+        <optgroup key={g} label={g}>
+          {FREE_FIELDS.filter((f) => f[2] === g).map(([k, l]) => (
+            <option key={k} value={k}>{l}{used.has(k) && k !== 'text' ? ' (placed)' : ''}</option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
+function FreeBar({ cfg, selected, onSelect, free, patchFree, patchZone, contentWidthMm, undoRedo }) {
+  const zone = cfg.free_zone || {};
+  const used = new Set((zone.items || []).map((i) => i.field));
+  const it = selected.startsWith('free:') ? (zone.items || []).find((x) => x.id === selected.slice(5)) : null;
+  const num = (v) => (v === '' || v == null ? undefined : Number(v));
+  const convertible = cfg.sections.filter((x) => x.visible !== false && SECTION_FREE_FIELDS[x.key]);
+  if (!it) {
+    return (
+      <div className="rxfb-row">
+        {undoRedo}
+        <span className="rxfb-name">Free-placement area</span>
+        <label className="rxfb-num" title="Height of the area (mm)"><span>Height</span>
+          <input type="number" min={10} max={250} step={0.5} value={zone.height_mm ?? 40} onChange={(e) => patchZone({ height_mm: num(e.target.value) || 10 }, { coalesce: true })} />
+        </label>
+        <AddFieldSelect onAdd={free.add} used={used} />
+        <select className="rxfb-select" value="" onChange={(e) => e.target.value && free.fromSection(e.target.value)}>
+          <option value="">Move a whole section in…</option>
+          {convertible.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+        </select>
+        <span className="rxfb-spacer" />
+        <button type="button" className="rxfb-btn danger" onClick={() => { free.disable(); onSelect(''); }} title="Turn the free area off (items are kept)"><EyeOff size={14} /> Turn off</button>
+      </div>
+    );
+  }
+  const f = FREE_FIELD_MAP[it.field];
+  const p = (patch, co = false) => patchFree(it.id, patch, { coalesce: co });
+  return (
+    <>
+      <div className="rxfb-row">
+        {undoRedo}
+        <span className="rxfb-name"><Move size={13} /> {it.field === 'text' ? 'Text' : f?.[1]}</span>
+        {[['x_mm', 'X'], ['y_mm', 'Y'], ['w_mm', 'Width'], ['h_mm', 'Height']].map(([k, l]) => (
+          <label key={k} className="rxfb-num" title={`${l} in mm`}><span>{l}</span>
+            <input type="number" min={0} step={0.5} placeholder={k === 'h_mm' ? 'auto' : ''} value={it[k] ?? ''}
+              onChange={(e) => p({ [k]: k === 'h_mm' ? num(e.target.value) : Math.max(0, num(e.target.value) || 0) }, true)} />
+          </label>
+        ))}
+        <label className="rxfb-num" title="Font size (pt)"><span>Size</span>
+          <input type="number" min={5} max={24} step={0.5} placeholder={String(cfg.typography.base_pt)} value={it.font_pt ?? ''} onChange={(e) => p({ font_pt: num(e.target.value) }, true)} />
+        </label>
+        <button type="button" className={`rxfb-btn${it.bold ? ' on' : ''}`} onClick={() => p({ bold: !it.bold })} title="Bold"><Bold size={14} /></button>
+        <div className="rxfb-group">
+          {[['left', AlignLeft], ['center', AlignCenter], ['right', AlignRight]].map(([a, Icon]) => (
+            <button key={a} type="button" className={`rxfb-btn${(it.align || 'left') === a ? ' on' : ''}`} onClick={() => p({ align: a === 'left' ? undefined : a })}><Icon size={14} /></button>
+          ))}
+        </div>
+        <label className="rxfb-color" title="Colour"><input type="color" value={it.color || '#111111'} onChange={(e) => p({ color: e.target.value })} /></label>
+      </div>
+      <div className="rxfb-row">
+        {it.field === 'text' ? (
+          <label className="rxfb-text"><span>Text</span><CommitInput value={it.text} onCommit={(v) => p({ text: v })} /></label>
+        ) : it.field !== 'patient.photo' ? (
+          <>
+            <label className="rxfb-text"><span>Label</span><CommitInput value={it.label ?? f?.[1]} onCommit={(v) => p({ label: v })} /></label>
+            <label className="rxfb-check"><input type="checkbox" checked={it.show_label !== false} onChange={(e) => p({ show_label: e.target.checked })} /> Show label</label>
+            <label className="rxfb-check"><input type="checkbox" checked={Boolean(it.label_above)} onChange={(e) => p({ label_above: e.target.checked })} /> Label above value</label>
+          </>
+        ) : null}
+        <span className="rxfb-hint">Drag to move · edges to resize · arrow keys nudge 0.5 mm (Shift 5 mm, Alt 0.1 mm)</span>
+        <span className="rxfb-spacer" />
+        <button type="button" className="rxfb-btn" onClick={() => free.duplicate(it.id)} title="Duplicate"><Copy size={14} /></button>
+        <button type="button" className="rxfb-btn" onClick={() => onSelect('free_zone')} title="Select the free area"><LayoutDashboard size={14} /></button>
+        <button type="button" className="rxfb-btn danger" onClick={() => free.remove(it.id)} title="Remove (Delete)"><Trash2 size={14} /></button>
+      </div>
+      {contentWidthMm && it.x_mm + it.w_mm > contentWidthMm + 0.5 ? <div className="rxfb-row rxfb-warn">This element extends past the right margin — reduce X or width.</div> : null}
+    </>
+  );
+}
+
+export function FormatBar({ cfg, catalog, selected, onSelect, patchSection, renameField, update, undo, redo, canUndo, canRedo, free, patchFree, patchZone, contentWidthMm }) {
+  const undoRedo = (
+    <>
+      <button type="button" className="rxfb-btn" disabled={!canUndo} onClick={undo} title="Undo (Ctrl+Z)"><Undo2 size={15} /></button>
+      <button type="button" className="rxfb-btn" disabled={!canRedo} onClick={redo} title="Redo (Ctrl+Y)"><Redo2 size={15} /></button>
+      <span className="rxfb-sep" />
+    </>
+  );
+  if (selected === 'free_zone' || selected.startsWith('free:')) {
+    return (
+      <div className="rxfb" onClick={(e) => e.stopPropagation()}>
+        <FreeBar cfg={cfg} selected={selected} onSelect={onSelect} free={free} patchFree={patchFree} patchZone={patchZone} contentWidthMm={contentWidthMm} undoRedo={undoRedo} />
+      </div>
+    );
+  }
   const idx = cfg.sections.findIndex((s) => s.key === selected);
   const sec = idx >= 0 ? cfg.sections[idx] : null;
   const st = sec?.style || {};
@@ -59,9 +159,19 @@ export function FormatBar({ cfg, catalog, selected, onSelect, patchSection, rena
         <button type="button" className="rxfb-btn" disabled={!canRedo} onClick={redo} title="Redo (Ctrl+Y)"><Redo2 size={15} /></button>
         <span className="rxfb-sep" />
         {!sec ? (
+          <>
           <span className="rxfb-hint">
-            <MousePointerClick size={15} /> Click a section on the page to format it · double-click any label to rename · drag to move (drop on a side edge to place side by side) · drag the right edge to resize
+            <MousePointerClick size={15} /> Click a section to format it · double-click a label to rename · drag to move · drag the right edge to resize
           </span>
+          <span className="rxfb-spacer" />
+          {cfg.free_zone?.enabled ? (
+            <button type="button" className="rxfb-btn" onClick={() => onSelect('free_zone')}><LayoutDashboard size={14} /> Free area</button>
+          ) : (
+            <button type="button" className="rxfb-btn on" onClick={() => { free.enable(); onSelect('free_zone'); }} title="Place individual elements anywhere, like text boxes">
+              <LayoutDashboard size={14} /> Place elements freely
+            </button>
+          )}
+          </>
         ) : (
           <>
             <span className="rxfb-name">{sec.label}</span>
@@ -109,6 +219,9 @@ export function FormatBar({ cfg, catalog, selected, onSelect, patchSection, rena
           <span className="rxfb-spacer" />
           <button type="button" className="rxfb-btn" title="Move up (Alt+↑)" onClick={() => move(-1)}><ArrowUp size={14} /></button>
           <button type="button" className="rxfb-btn" title="Move down (Alt+↓)" onClick={() => move(1)}><ArrowDown size={14} /></button>
+          {SECTION_FREE_FIELDS[selected] ? (
+            <button type="button" className="rxfb-btn" title="Turn this section's fields into individual elements you can drag anywhere" onClick={() => free.fromSection(selected)}><Move size={14} /> Place fields freely</button>
+          ) : null}
           <button type="button" className="rxfb-btn danger" title="Hide section (Delete)" onClick={() => { patchSection(selected, { visible: false }); onSelect(''); }}><EyeOff size={14} /> Hide</button>
         </div>
       )}

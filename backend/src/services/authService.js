@@ -171,6 +171,16 @@ async function loginWithPassword(email, password, req) {
   return issueTokens(user, req, { mfaOk: true });
 }
 
+/** TOTP check that never throws on malformed input (allows ±1 step for clock drift). */
+function totpValid(code, secret) {
+  if (!/^\d{6}$/.test(code) || !secret) return false;
+  try {
+    return verifySync({ token: code, secret, epochTolerance: 30 }).valid;
+  } catch {
+    return false;
+  }
+}
+
 async function completeMfa(mfaToken, code, req) {
   const sess = await getSession(`mfa:${mfaToken}`);
   if (!sess) {
@@ -186,13 +196,19 @@ async function completeMfa(mfaToken, code, req) {
   }
   const user = userRes.rows[0];
   const secret = decrypt(user.mfa_secret_enc);
-  const valid = verifySync({ token: String(code), secret }).valid;
+  const clean = String(code || '').replace(/[\s-]/g, '');
+  // 6 digits = authenticator app code; anything else is checked as a one-time backup code.
+  const valid = totpValid(clean, secret);
   let usedBackup = false;
   if (!valid) {
     const backups = user.mfa_backup_codes || [];
-    const idx = backups.findIndex((h) => h === sha256(String(code)));
+    const idx = clean ? backups.findIndex((h) => h === sha256(clean) || h === sha256(clean.toLowerCase())) : -1;
     if (idx === -1) {
-      const err = new Error('Invalid MFA code');
+      const attempts = (sess.attempts || 0) + 1;
+      if (attempts >= 5) await deleteSession(`mfa:${mfaToken}`);
+      else await setSession(`mfa:${mfaToken}`, { ...sess, attempts }, 300);
+      await auditLog(user.id, 'LOGIN_MFA_FAILED', 'AUTH', { attempts }, req);
+      const err = new Error(attempts >= 5 ? 'Too many wrong codes. Sign in again.' : 'Invalid MFA code');
       err.status = 401;
       throw err;
     }
@@ -219,7 +235,7 @@ async function setupMfaStart(userId) {
 }
 
 async function setupMfaConfirm(userId, secret, code) {
-  if (!verifySync({ token: String(code), secret }).valid) {
+  if (!secret || !totpValid(String(code || '').replace(/[\s-]/g, ''), secret)) {
     const err = new Error('Invalid MFA code');
     err.status = 400;
     throw err;

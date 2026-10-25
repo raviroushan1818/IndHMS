@@ -49,6 +49,15 @@ const ALL_STEPS = [
     roles: ['hospital_admin', 'reception', 'billing'],
   },
   {
+    id: 'appointments',
+    title: 'Appointments',
+    body: 'Day board per doctor, weekly view, slot or token booking with live availability, reschedule/cancel with history, online booking requests and follow-ups. Doctors set their own OPD sessions and leave under Availability.',
+    target: '[data-tour="tab-appointments"]',
+    placement: 'right',
+    tab: 'appointments',
+    roles: ['hospital_admin', 'reception', 'doctor'],
+  },
+  {
     id: 'wards',
     title: 'Bed Board',
     body: 'Filter by Emergency, ICU, General Ward, or OT Recovery. Open an occupied bed for the care chart. Use Transfer to move patients ER ↔ ICU ↔ Ward. Cleaning beds clear to vacant when clicked.',

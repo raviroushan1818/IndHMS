@@ -63,10 +63,55 @@ Walk-in registration remains available without an appointment. The **Patient jou
 
 ### 5.1 Appointments
 
-1. Open **Appointments**.  
-2. Select a registered patient, optional doctor, date/time, and reason.  
-3. Mark **Arrived** when the patient reaches the hospital.  
-4. **Check in** to create an OPD encounter and place the patient on the doctor waiting queue.
+Open **Appointments** (Patient Access group). Tabs:
+
+| Tab | What it is for |
+|-----|----------------|
+| **Day board** | One column per doctor with today's sessions, capacity bars and appointment cards. Actions: **Arrive** (billing, vitals, doctor queue), **Reschedule**, **Cancel** (reason required), **No-show**. Switch to **List** for a table view. |
+| **Week** | One doctor's week: sessions, booked/capacity and bookings per day. Click a day to open its board. |
+| **Availability** | Weekly OPD sessions, leave and blocked time for each doctor (doctors see **My availability**). |
+| **Online requests** | Bookings made on the public booking page, waiting for confirmation. |
+| **Follow-ups** | Follow-up dates set by doctors that have no booking yet — click **Book**. |
+| **Insights** | Bookings, utilisation, no-show rate, online and walk-in share per doctor. |
+| **Settings** | Booking rules, online booking, reminders and WhatsApp/SMS (administrators); message log (front office). |
+
+**Booking an appointment**
+
+1. Click **Book appointment** (or **Choose doctor & slot** on the Front Desk).  
+2. Find the patient by name, UHID or mobile — or register a new one with name, mobile, gender and date of birth.  
+3. Choose the department and doctor. **Earliest available** lists the first free slot for every doctor in the department.  
+4. Pick a date (each day shows how many slots are free; *Off* = leave or holiday) and a slot. Token sessions show the next token number and the expected time.  
+5. Add the visit type, how it was booked and the reason, then **Confirm booking**.
+
+If someone else takes the slot first, the system refuses the booking and offers the next free times. A full slot can be booked as an **overbook** by front office after confirming. A patient cannot be booked twice with the same doctor on the same day.
+
+**Walk-ins** (Front Desk → Walk-in OPD) take the current or next free slot or token automatically. If the doctor is fully booked, the walk-in is still accepted and marked *Overbook*.
+
+**On the day**, use **Arrive** to start Patient Arrival (fees, vitals, doctor queue). Bookings still *Booked* after the day ends become **No-show** automatically.
+
+### 5.1a Doctor availability and leave
+
+Under **Appointments → Availability**:
+
+- **Add session** — days of the week, start/end time, room, and the booking type:  
+  - **Time slots** — patients pick an exact time. Slot length is configurable (5, 10, 15, 20, 30, 45, 60 or any custom minutes), with patients per slot for parallel consults.  
+  - **Token queue** — patients get token #1, #2… with an estimated time, up to the tokens-per-session limit.  
+- **Walk-in reserve** holds part of each session back from advance booking.  
+- **Online booking** can be switched off per session, or limited with an online quota.  
+- **Valid from / until** handles temporary timings; **Duplicate** copies a session to other days.  
+- **Leave / block** — full days off, or part of a day (e.g. surgery 11:00–13:00). **Check affected bookings** shows who is booked; after saving you can **Move to doctor** (same time) or **Cancel selected** in one step.  
+- **Hospital holidays** (administrators) close OPD for every doctor.  
+- **Preview slots** shows exactly what the booking desk sees.
+
+Doctors manage their own sessions and leave. Reception can add leave for any doctor. Administrators manage everything.
+
+### 5.1b Online booking and patient messages
+
+When an administrator turns on **Settings → Online booking**, patients can book at `https://<your-domain>/book/<HOSPITAL-CODE>` (the exact link is shown in Settings and on the Online requests tab). Patients choose a doctor, a free slot and enter their details. They receive a reference number and can check or cancel the booking under **My booking**.
+
+Online requests hold their slot until front office **confirms** them (linking to an existing patient with the same mobile, or registering a new one) or **declines** them. Requests whose time passes expire automatically.
+
+**Reminders & messages** sends booking confirmations, reminders (e.g. 24 h and 2 h before), reschedule and cancellation notices by WhatsApp and/or SMS. Until a provider is connected under **WhatsApp & SMS**, messages are recorded in the **Message log** as *Skipped*, so nothing is lost. When you connect a provider, map the approved WhatsApp templates / DLT SMS template ids for each message type, then use **Send test**. Mobile OTP verification for online booking becomes available once a provider is connected.
 
 ### 5.2 Registration (walk-in / IPD)
 
@@ -174,8 +219,8 @@ Available roles: reception, doctor, nurse, lab, billing, pharmacy, store, hospit
 
 | Role | Primary responsibilities |
 |------|--------------------------|
-| Reception | Registration, admission, wards, billing enquiry, ABHA |
-| Doctor | Clinical notes, investigations |
+| Reception | Registration, appointments, online requests, doctor leave, admission, wards, billing enquiry, ABHA |
+| Doctor | Clinical notes, investigations, own OPD schedule and leave |
 | Nurse | Ward operations, vitals desk, laboratory support, store support |
 | Lab | Sample acceptance, results, cancellation rules |
 | Pharmacy | Hospital Store stock operations |

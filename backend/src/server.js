@@ -28,6 +28,9 @@ const abdmRoutes = require('./routes/abdm');
 const { router: abdmBridgeCallbacks } = require('./routes/abdmBridgeCallbacks');
 const { router: mastersRoutes } = require('./routes/masters');
 const appointmentsRoutes = require('./routes/appointments');
+const schedulesRoutes = require('./routes/schedules');
+const publicBookingRoutes = require('./routes/publicBooking');
+const { startAppointmentJobs } = require('./jobs/appointmentJobs');
 const visitsRoutes = require('./routes/visits');
 const recordsRoutes = require('./routes/records');
 const referralsRoutes = require('./routes/referrals');
@@ -71,6 +74,8 @@ app.use('/api/beds', bedsRoutes);
 app.use('/api/diets', dietsRoutes);
 app.use('/api/encounters', encountersRoutes);
 app.use('/api/appointments', appointmentsRoutes);
+app.use('/api/schedules', schedulesRoutes);
+app.use('/api/public/booking', publicBookingRoutes);
 app.use('/api/visits', visitsRoutes);
 app.use('/api/doctor', visitsRoutes);
 app.use('/api/records', recordsRoutes);
@@ -124,6 +129,7 @@ async function startServer() {
   try {
     await initDB();
     await seed();
+    startAppointmentJobs();
     server.listen(config.port, () => {
       const backend = storageBackend();
       const bucket = gcsBucketName();

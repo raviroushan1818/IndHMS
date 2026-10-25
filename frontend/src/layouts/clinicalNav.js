@@ -6,6 +6,7 @@
 export const ROLE_TABS = {
   hospital_admin: [
     'frontdesk',
+    'appointments',
     'wards',
     'vitals',
     'doctor',
@@ -16,11 +17,11 @@ export const ROLE_TABS = {
     'store',
     'records',
   ],
-  reception: ['frontdesk', 'wards', 'billing', 'discharge'],
-  doctor: ['doctor', 'wards', 'ot', 'lab', 'records', 'discharge'],
+  reception: ['frontdesk', 'appointments', 'wards', 'billing', 'discharge'],
+  doctor: ['doctor', 'appointments', 'wards', 'ot', 'lab', 'records', 'discharge'],
   nurse: ['wards', 'vitals', 'ot', 'lab', 'store'],
   lab: ['lab', 'records'],
-  billing: ['billing', 'discharge', 'frontdesk', 'ot', 'records'],
+  billing: ['billing', 'discharge', 'frontdesk', 'appointments', 'ot', 'records'],
   pharmacy: ['store'],
   store: ['store'],
 };
@@ -38,7 +39,6 @@ export const DEFAULT_HOME = {
 };
 
 export const LEGACY_TAB_MAP = {
-  appointments: 'frontdesk',
   reception: 'frontdesk',
   abdm: 'frontdesk',
   'ward-bed-grid': 'wards',
@@ -47,7 +47,7 @@ export const LEGACY_TAB_MAP = {
 
 /** Sidebar journey groups — same tab ids, professional hospital IA */
 export const NAV_GROUPS = [
-  { id: 'access', label: 'Patient Access', modules: ['frontdesk'] },
+  { id: 'access', label: 'Patient Access', modules: ['frontdesk', 'appointments'] },
   { id: 'care', label: 'Care Settings', modules: ['wards'] },
   { id: 'clinical', label: 'Clinical Work', modules: ['doctor', 'vitals', 'ot'] },
   { id: 'ancillary', label: 'Ancillary', modules: ['lab', 'store', 'records'] },
@@ -56,6 +56,7 @@ export const NAV_GROUPS = [
 
 export const CLINICAL_MODULE_META = [
   { id: 'frontdesk', label: 'Front Desk', tour: 'tab-frontdesk' },
+  { id: 'appointments', label: 'Appointments', tour: 'tab-appointments' },
   { id: 'wards', label: 'Bed Board', tour: 'tab-wards' },
   { id: 'vitals', label: 'Vitals', tour: 'tab-vitals' },
   { id: 'doctor', label: 'Doctor Station', tour: 'tab-doctor' },

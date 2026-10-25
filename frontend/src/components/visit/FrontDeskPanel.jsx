@@ -6,25 +6,17 @@ import { PatientArrivalModal } from './PatientArrivalModal';
 import { GOVT_ID_TYPES, validatePatientForm } from '../../utils/patientValidation';
 import './visit.css';
 import { groupVacantBedsByWardType } from '../../layouts/clinicalNav';
+import { BookingDrawer } from '../appointments/BookingDrawer';
+import { CancelDialog, SourceChip } from '../appointments/ApptKit';
+import { canChange } from '../appointments/apptUtils';
+import '../rx/rx.css';
+import '../appointments/appointments.css';
 import './frontDesk.css';
 
 function todayLocal() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function defaultSlot() {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() + 30 - (d.getMinutes() % 15));
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function nowSlot() {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 const EMPTY_REG = {
@@ -66,16 +58,12 @@ export function FrontDeskPanel({ patients = [], beds = [], notify, onDataChanged
   const [departmentId, setDepartmentId] = useState('');
   const [specialtyId, setSpecialtyId] = useState('');
   const [walkinDoctorId, setWalkinDoctorId] = useState('');
-  const [apptForm, setApptForm] = useState({
-    doctor_id: '',
-    scheduled_at: defaultSlot(),
-    duration_min: 15,
-    reason: '',
-  });
+  const [apptMeta, setApptMeta] = useState(null);
+  const [bookingDrawer, setBookingDrawer] = useState(null); // { preset } | { reschedule }
+  const [cancelling, setCancelling] = useState(null);
   const [date, setDate] = useState(todayLocal());
   const [appointments, setAppointments] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [busyId, setBusyId] = useState('');
   const [abhaOpen, setAbhaOpen] = useState(false);
   const [abhaTab, setAbhaTab] = useState('scan');
   const [regErrors, setRegErrors] = useState({});
@@ -136,6 +124,12 @@ export function FrontDeskPanel({ patients = [], beds = [], notify, onDataChanged
     loadAppointments();
   }, [loadAppointments]);
 
+  useEffect(() => {
+    api('/api/appointments/meta')
+      .then(setApptMeta)
+      .catch(() => setApptMeta(null));
+  }, []);
+
   const selectPatient = (p) => {
     setSelected(p);
     setMode('find');
@@ -145,7 +139,6 @@ export function FrontDeskPanel({ patients = [], beds = [], notify, onDataChanged
   const clearSelection = () => {
     setSelected(null);
     setBedId('');
-    setApptForm((f) => ({ ...f, reason: '', scheduled_at: defaultSlot() }));
   };
 
   const openAbhaScan = (tab = 'scan') => {
@@ -293,23 +286,26 @@ export function FrontDeskPanel({ patients = [], beds = [], notify, onDataChanged
     }
     setBusy(true);
     try {
-      await api('/api/appointments', {
+      const appt = await api('/api/appointments', {
         method: 'POST',
         body: JSON.stringify({
           uhid: selected.uhid,
           doctor_id: walkinDoctorId || null,
           department_id: departmentId,
           specialty_id: specialtyId || null,
-          scheduled_at: new Date(nowSlot()).toISOString(),
-          duration_min: 15,
+          booking_source: 'WALK_IN',
           reason: 'Walk-in OPD',
         }),
       });
       const docName = doctors.find((d) => d.id === walkinDoctorId)?.full_name;
+      const when =
+        appt.booking_mode === 'TOKEN' || appt.schedule_id
+          ? ` · Token #${appt.token_no} (≈${new Date(appt.scheduled_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: apptMeta?.timezone })})`
+          : '';
       notify.success(
-        'Walk-in booked',
+        appt.overbooked ? 'Walk-in added (doctor fully booked)' : 'Walk-in booked',
         docName
-          ? `${selected.full_name} listed for Dr. ${docName}. Use Patient Arrival below.`
+          ? `${selected.full_name} listed for Dr. ${docName}${when}. Use Patient Arrival below.`
           : `${selected.full_name} is on today’s list. Use Patient Arrival for billing and check-in.`
       );
       setWalkinDoctorId('');
@@ -322,54 +318,16 @@ export function FrontDeskPanel({ patients = [], beds = [], notify, onDataChanged
     }
   };
 
-  const bookAppointment = async (e) => {
-    e.preventDefault();
+  const openBookingDrawer = () => {
     if (!selected?.uhid) {
       notify.warning('Select a patient first');
       return;
     }
-    if (!departmentId) {
-      notify.warning('Department is required');
+    if (!apptMeta) {
+      notify.error('Appointments unavailable', 'Could not load doctor schedules. Refresh and try again.');
       return;
     }
-    setBusy(true);
-    try {
-      await api('/api/appointments', {
-        method: 'POST',
-        body: JSON.stringify({
-          uhid: selected.uhid,
-          doctor_id: apptForm.doctor_id || null,
-          department_id: departmentId,
-          specialty_id: specialtyId || null,
-          scheduled_at: new Date(apptForm.scheduled_at).toISOString(),
-          duration_min: Number(apptForm.duration_min) || 15,
-          reason: apptForm.reason || null,
-        }),
-      });
-      notify.success('Appointment booked', `${selected.full_name} scheduled.`);
-      setApptForm((f) => ({ ...f, reason: '', scheduled_at: defaultSlot() }));
-      await loadAppointments();
-      onDataChanged?.();
-    } catch (err) {
-      notify.error('Booking failed', humanizeHospitalError(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const patchStatus = async (id, status) => {
-    try {
-      setBusyId(id);
-      await api(`/api/appointments/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      });
-      await loadAppointments();
-    } catch (err) {
-      notify.error('Update failed', humanizeHospitalError(err));
-    } finally {
-      setBusyId('');
-    }
+    setBookingDrawer({ preset: { patient: selected, department_id: departmentId || undefined, date } });
   };
 
   const canStartArrival = (a) => {
@@ -790,56 +748,15 @@ export function FrontDeskPanel({ patients = [], beds = [], notify, onDataChanged
               )}
 
               {pathway === 'appointment' && (
-                <form onSubmit={bookAppointment}>
-                  <div className="form-group">
-                    <label>Doctor</label>
-                    <select
-                      className="form-select"
-                      value={apptForm.doctor_id}
-                      onChange={(e) => setApptForm({ ...apptForm, doctor_id: e.target.value })}
-                    >
-                      <option value="">— Any / assign later —</option>
-                      {doctors.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.full_name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Date &amp; time</label>
-                    <input
-                      type="datetime-local"
-                      className="form-input"
-                      required
-                      value={apptForm.scheduled_at}
-                      onChange={(e) => setApptForm({ ...apptForm, scheduled_at: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Duration (minutes)</label>
-                    <input
-                      type="number"
-                      className="form-input"
-                      min="5"
-                      value={apptForm.duration_min}
-                      onChange={(e) => setApptForm({ ...apptForm, duration_min: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Reason / chief complaint</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="e.g. Fever, follow-up BP"
-                      value={apptForm.reason}
-                      onChange={(e) => setApptForm({ ...apptForm, reason: e.target.value })}
-                    />
-                  </div>
-                  <button type="submit" className="btn btn-full" disabled={busy}>
-                    {busy ? 'Booking…' : 'Book appointment'}
+                <div>
+                  <p className="front-desk-hint" style={{ marginBottom: 12 }}>
+                    Pick a doctor and a free slot (or token) from their live OPD schedule. Leave, holidays and
+                    full sessions are handled automatically.
+                  </p>
+                  <button type="button" className="btn btn-full" disabled={busy} onClick={openBookingDrawer}>
+                    Choose doctor &amp; slot
                   </button>
-                </form>
+                </div>
               )}
 
               {pathway === 'ipd' && (
@@ -932,7 +849,14 @@ export function FrontDeskPanel({ patients = [], beds = [], notify, onDataChanged
                     {new Date(a.scheduled_at).toLocaleTimeString('en-IN', {
                       hour: '2-digit',
                       minute: '2-digit',
+                      timeZone: apptMeta?.timezone,
                     })}
+                    {a.booking_mode === 'TOKEN' && a.token_no ? (
+                      <div style={{ fontSize: '0.75rem', color: 'var(--info)', fontWeight: 700 }}>Token #{a.token_no}</div>
+                    ) : null}
+                    <div className="ap-card-meta" style={{ marginTop: 2 }}>
+                      <SourceChip source={a.booking_source} overbook={a.is_overbook} />
+                    </div>
                   </td>
                   <td>
                     <strong>{a.full_name}</strong>
@@ -958,12 +882,21 @@ export function FrontDeskPanel({ patients = [], beds = [], notify, onDataChanged
                           type="button"
                           className="btn btn-success"
                           style={{ padding: '4px 8px', fontSize: '0.72rem' }}
-                          disabled={busyId === a.id}
                           onClick={() => setArrivalAppt(a)}
                         >
                           {a.encounter_visit_status === 'ARRIVING'
                             ? 'Continue arrival'
                             : 'Patient Arrival'}
+                        </button>
+                      )}
+                      {canChange(a) && apptMeta && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ padding: '4px 8px', fontSize: '0.72rem' }}
+                          onClick={() => setBookingDrawer({ reschedule: a })}
+                        >
+                          Reschedule
                         </button>
                       )}
                       {['SCHEDULED', 'ARRIVED'].includes(a.status) &&
@@ -973,8 +906,7 @@ export function FrontDeskPanel({ patients = [], beds = [], notify, onDataChanged
                           type="button"
                           className="btn btn-danger"
                           style={{ padding: '4px 8px', fontSize: '0.72rem' }}
-                          disabled={busyId === a.id}
-                          onClick={() => patchStatus(a.id, 'CANCELLED')}
+                          onClick={() => setCancelling(a)}
                         >
                           Cancel
                         </button>
@@ -1014,6 +946,32 @@ export function FrontDeskPanel({ patients = [], beds = [], notify, onDataChanged
           onDataChanged?.();
         }}
       />
+      {bookingDrawer && apptMeta ? (
+        <BookingDrawer
+          meta={apptMeta}
+          notify={notify}
+          preset={bookingDrawer.preset || {}}
+          reschedule={bookingDrawer.reschedule || null}
+          onClose={() => setBookingDrawer(null)}
+          onBooked={async () => {
+            setBookingDrawer(null);
+            await loadAppointments();
+            onDataChanged?.();
+          }}
+        />
+      ) : null}
+      {cancelling ? (
+        <CancelDialog
+          appointment={cancelling}
+          tz={apptMeta?.timezone || 'Asia/Kolkata'}
+          notify={notify}
+          onClose={() => setCancelling(null)}
+          onDone={async () => {
+            setCancelling(null);
+            await loadAppointments();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

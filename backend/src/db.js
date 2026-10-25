@@ -1229,6 +1229,136 @@ const migrateQuery = `
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   );
 
+  -- ===== Appointments: doctor availability, slots, online booking, reminders =====
+  -- scheduled_at was a naive TIMESTAMP holding UTC wall-clock (clients send ISO strings);
+  -- make it a real instant so day filters can be done in the hospital's timezone.
+  DO $$ BEGIN
+    IF (SELECT data_type FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'appointments' AND column_name = 'scheduled_at')
+       = 'timestamp without time zone' THEN
+      ALTER TABLE appointments ALTER COLUMN scheduled_at TYPE TIMESTAMPTZ USING scheduled_at AT TIME ZONE 'UTC';
+    END IF;
+  END $$;
+
+  CREATE TABLE IF NOT EXISTS doctor_schedules (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    doctor_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    department_id UUID NOT NULL REFERENCES hospital_departments(id) ON DELETE CASCADE,
+    specialty_id UUID REFERENCES hospital_specialties(id) ON DELETE SET NULL,
+    label VARCHAR(60),
+    weekdays SMALLINT[] NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    booking_mode VARCHAR(10) NOT NULL DEFAULT 'SLOT',
+    slot_minutes INT NOT NULL DEFAULT 15,
+    capacity_per_slot INT NOT NULL DEFAULT 1,
+    session_capacity INT,
+    walkin_reserve INT NOT NULL DEFAULT 0,
+    online_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    online_quota INT,
+    booking_window_days INT NOT NULL DEFAULT 30,
+    room VARCHAR(60),
+    consult_fee DECIMAL(10, 2),
+    valid_from DATE NOT NULL DEFAULT CURRENT_DATE,
+    valid_to DATE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    updated_at TIMESTAMPTZ DEFAULT now(),
+    CHECK (end_time > start_time),
+    CHECK (booking_mode IN ('SLOT', 'TOKEN')),
+    CHECK (slot_minutes BETWEEN 3 AND 240)
+  );
+
+  CREATE TABLE IF NOT EXISTS schedule_exceptions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    doctor_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    kind VARCHAR(20) NOT NULL,
+    date_from DATE NOT NULL,
+    date_to DATE NOT NULL,
+    start_time TIME,
+    end_time TIME,
+    reason TEXT,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT now(),
+    CHECK (date_to >= date_from),
+    CHECK (kind IN ('LEAVE', 'HOLIDAY', 'BLOCK')),
+    CHECK ((start_time IS NULL) = (end_time IS NULL))
+  );
+
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS schedule_id UUID REFERENCES doctor_schedules(id) ON DELETE SET NULL;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS token_no INT;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS booking_source VARCHAR(20) NOT NULL DEFAULT 'FRONT_DESK';
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS visit_type VARCHAR(20) NOT NULL DEFAULT 'NEW';
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS is_overbook BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS notes TEXT;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS cancelled_by UUID REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS rescheduled_from UUID REFERENCES appointments(id) ON DELETE SET NULL;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS source_encounter_id UUID REFERENCES encounters(id) ON DELETE SET NULL;
+  ALTER TABLE appointments ADD COLUMN IF NOT EXISTS booked_at TIMESTAMPTZ DEFAULT now();
+  UPDATE appointments SET booking_source = 'WALK_IN'
+    WHERE booking_source = 'FRONT_DESK' AND reason = 'Walk-in OPD' AND schedule_id IS NULL;
+
+  CREATE TABLE IF NOT EXISTS appointment_events (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    appointment_id UUID NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
+    event VARCHAR(30) NOT NULL,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT now()
+  );
+
+  CREATE TABLE IF NOT EXISTS online_booking_requests (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    reference VARCHAR(30) NOT NULL,
+    doctor_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    department_id UUID NOT NULL REFERENCES hospital_departments(id) ON DELETE CASCADE,
+    schedule_id UUID REFERENCES doctor_schedules(id) ON DELETE SET NULL,
+    scheduled_at TIMESTAMPTZ NOT NULL,
+    patient_name VARCHAR(160) NOT NULL,
+    phone VARCHAR(20) NOT NULL,
+    gender VARCHAR(20),
+    age_years INT,
+    email VARCHAR(160),
+    reason TEXT,
+    phone_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    appointment_id UUID REFERENCES appointments(id) ON DELETE SET NULL,
+    uhid VARCHAR(100),
+    decision_note TEXT,
+    decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TIMESTAMPTZ,
+    ip_address VARCHAR(64),
+    created_at TIMESTAMPTZ DEFAULT now(),
+    UNIQUE (tenant_id, reference)
+  );
+
+  CREATE TABLE IF NOT EXISTS message_outbox (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    appointment_id UUID REFERENCES appointments(id) ON DELETE CASCADE,
+    request_id UUID REFERENCES online_booking_requests(id) ON DELETE CASCADE,
+    event VARCHAR(40) NOT NULL,
+    channel VARCHAR(12) NOT NULL,
+    recipient VARCHAR(40) NOT NULL,
+    body TEXT NOT NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(16) NOT NULL DEFAULT 'QUEUED',
+    attempts INT NOT NULL DEFAULT 0,
+    last_error TEXT,
+    provider_ref TEXT,
+    dedupe_key VARCHAR(160),
+    send_after TIMESTAMPTZ NOT NULL DEFAULT now(),
+    sent_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT now()
+  );
+
 `;
 
 const indexQuery = `
@@ -1281,6 +1411,15 @@ const indexQuery = `
   CREATE INDEX IF NOT EXISTS idx_ot_cases_room ON ot_cases(room_id, scheduled_start);
   CREATE INDEX IF NOT EXISTS idx_ot_case_items_case ON ot_case_items(case_id);
   CREATE INDEX IF NOT EXISTS idx_ot_case_events_case ON ot_case_events(case_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_appt_tenant_doctor_sched ON appointments(tenant_id, doctor_id, scheduled_at);
+  CREATE INDEX IF NOT EXISTS idx_appt_tenant_uhid_sched ON appointments(tenant_id, uhid, scheduled_at);
+  CREATE INDEX IF NOT EXISTS idx_doc_sched_tenant_doctor ON doctor_schedules(tenant_id, doctor_id) WHERE is_active;
+  CREATE INDEX IF NOT EXISTS idx_sched_exc_tenant_dates ON schedule_exceptions(tenant_id, date_from, date_to);
+  CREATE INDEX IF NOT EXISTS idx_appt_events_appt ON appointment_events(appointment_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_online_req_tenant_status ON online_booking_requests(tenant_id, status, scheduled_at);
+  CREATE INDEX IF NOT EXISTS idx_outbox_due ON message_outbox(status, send_after) WHERE status = 'QUEUED';
+  CREATE INDEX IF NOT EXISTS idx_outbox_tenant_created ON message_outbox(tenant_id, created_at DESC);
+  CREATE UNIQUE INDEX IF NOT EXISTS uq_outbox_dedupe ON message_outbox(tenant_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
 `;
 
 async function initDB() {

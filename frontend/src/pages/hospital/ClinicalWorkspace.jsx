@@ -11,6 +11,7 @@ import {
 } from '../../components/notify/NotifyContext';
 import { DoctorVisitDesk } from '../../components/visit/DoctorVisitDesk';
 import { OtModule } from '../../components/ot/OtModule';
+import { AppointmentsModule } from '../../components/appointments/AppointmentsModule';
 import { FrontDeskPanel } from '../../components/visit/FrontDeskPanel';
 import { MedicalRecordsPanel } from '../../components/visit/MedicalRecordsPanel';
 import { LabDeskPanel } from '../../components/visit/LabDeskPanel';
@@ -566,6 +567,8 @@ export function ClinicalWorkspace({ initialTab }) {
             onDataChanged={loadInitialData}
           />
         )}
+
+        {activeTab === 'appointments' && <AppointmentsModule notify={notify} />}
 
         {activeTab === 'wards' && (
           <WardBedPanel

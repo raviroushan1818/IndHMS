@@ -22,6 +22,7 @@ import { StaffPage, SettingsPage } from './pages/hospital/admin/AdminPages';
 import { MastersPage } from './pages/hospital/admin/MastersPage';
 import { RxDesignerPage } from './pages/hospital/admin/RxDesignerPage';
 import { RxVerifyPage } from './pages/RxVerifyPage';
+import { PublicBookingPage } from './pages/booking/PublicBookingPage';
 import { ClinicalWorkspace } from './pages/hospital/ClinicalWorkspace';
 import { HospitalShell } from './layouts/HospitalShell';
 import { ManualPage } from './pages/ManualPage';
@@ -45,6 +46,7 @@ export default function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/rx/verify/:id/:token" element={<RxVerifyPage />} />
+      <Route path="/book/:code" element={<PublicBookingPage />} />
       <Route path="/mfa" element={<MfaVerifyPage />} />
       <Route path="/mfa-setup" element={<MfaSetupPage />} />
       <Route path="/accept-invite" element={<AcceptInvitePage />} />

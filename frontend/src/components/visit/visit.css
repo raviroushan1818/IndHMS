@@ -64,18 +64,35 @@
 }
 
 .visit-type-pill.opd {
-  background: #e0e7ff;
-  color: #3730a3;
+  background: var(--primary-light);
+  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+  color: var(--primary);
+  font-weight: 700;
 }
 
 .visit-type-pill.ipd {
-  background: #ffedd5;
-  color: #9a3412;
+  background: var(--warning-light);
+  border-color: color-mix(in srgb, var(--warning) 40%, transparent);
+  color: var(--warning);
+  font-weight: 700;
 }
 
 .visit-type-pill.unassigned {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--danger-light);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  color: var(--danger);
+}
+
+[data-theme='dark'] .visit-type-pill.opd { color: #a5b4fc; }
+[data-theme='dark'] .visit-type-pill.ipd { color: #fbbf24; }
+[data-theme='dark'] .visit-type-pill.unassigned { color: #fca5a5; }
+
+.visit-queue-tags .visit-pill {
+  margin-top: 0;
+  border-radius: 999px;
+  padding: 2px 8px;
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 .visit-admit-line {
@@ -583,7 +600,7 @@
   border-radius: 4px;
   border: 1px dashed var(--border-color);
   color: var(--text-secondary);
-  background: var(--surface);
+  background: var(--bg-card);
 }
 
 @media (max-width: 700px) {
@@ -814,10 +831,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.62rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 0.68rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.visit-queue-tab.on .visit-queue-tab-label {
+  opacity: 1;
 }
 
 .visit-queue-search-wrap {
@@ -984,18 +1004,19 @@
   font-weight: 800;
   padding: 1px 7px;
   border-radius: 6px;
-  background: var(--primary-light);
-  color: var(--primary);
-  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: #fff;
 }
 
 .visit-queue-time {
   font-size: 0.7rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   margin-top: 3px;
 }
 
 .visit-type-pill.online {
-  border-color: var(--success, #059669);
-  color: var(--success, #059669);
+  background: var(--success-light);
+  border-color: color-mix(in srgb, var(--success) 40%, transparent);
+  color: var(--success);
+  font-weight: 700;
 }

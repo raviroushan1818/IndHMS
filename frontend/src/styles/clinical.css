@@ -702,3 +702,36 @@ body {
 @media (max-width: 900px) {
   .charts-row { grid-template-columns: 1fr; }
 }
+
+
+/* ── Native <select> dropdown lists follow the active theme ─────────────────
+   Windows/Chrome paint the option list white by default, which left light
+   text unreadable in dark mode. */
+[data-theme='dark'] select option,
+[data-theme='dark'] select optgroup {
+  background-color: #111827;
+  color: #f3f4f6;
+}
+[data-theme='dark'] select option:checked {
+  background-color: #312e81;
+  color: #ffffff;
+}
+[data-theme='dark'] select option:disabled {
+  color: #6b7280;
+}
+[data-theme='light'] select option,
+[data-theme='light'] select optgroup {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+[data-theme='light'] select option:checked {
+  background-color: #e0e7ff;
+  color: #1e1b4b;
+}
+/* Always-light surfaces keep light dropdowns regardless of app theme */
+[data-theme] .main select option,
+[data-theme] .admin-embed .hospital-body select option,
+[data-theme] .field-input option {
+  background-color: #ffffff;
+  color: #12202a;
+}

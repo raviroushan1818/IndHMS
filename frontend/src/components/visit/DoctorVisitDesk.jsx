@@ -133,6 +133,30 @@ function compareQueue(sortBy) {
   }
 }
 
+const STATUS_LABELS = {
+  WAITING: 'Waiting',
+  IN_CONSULT: 'In consult',
+  COMPLETED: 'Completed',
+  REFERRED: 'Referred',
+  ON_WARD: 'On ward',
+};
+
+function statusLabel(status, fallback = 'WAITING') {
+  const key = status || fallback;
+  return STATUS_LABELS[key] || String(key).replace(/_/g, ' ').toLowerCase().replace(/^./, (m) => m.toUpperCase());
+}
+
+/** "Appt 28 Oct, 12:07 am · Checked in 12:09 am" without repeating the date. */
+function opdTimeLine(q) {
+  if (!q.appointment_at) return q.admitted_at ? `Checked in ${formatQueueTime(q.admitted_at)}` : '';
+  const appt = `Appt ${formatQueueTime(q.appointment_at)}`;
+  if (!q.admitted_at) return appt;
+  const inTime = isSameLocalDay(q.admitted_at, new Date(q.appointment_at))
+    ? new Date(q.admitted_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+    : formatQueueTime(q.admitted_at);
+  return `${appt} · Checked in ${inTime}`;
+}
+
 function statusClass(status) {
   if (status === 'IN_CONSULT') return 'visit-pill consult';
   if (status === 'COMPLETED') return 'visit-pill done';
@@ -1077,16 +1101,13 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
                 <div className="visit-queue-meta">
                   {q.uhid} · {ageFromDob(q.date_of_birth)} · {q.gender}
                 </div>
-                <div className="visit-queue-time">
-                  {q.appointment_at ? `Appt ${formatQueueTime(q.appointment_at)}` : `Checked in ${formatQueueTime(q.admitted_at)}`}
-                  {q.appointment_at && q.admitted_at && ` · In ${formatQueueTime(q.admitted_at).replace(/^Today /, '')}`}
-                </div>
+                <div className="visit-queue-time">{opdTimeLine(q)}</div>
                 <div className="visit-queue-tags">
                   <span className="visit-type-pill opd">{q.encounter_type}</span>
                   {q.booking_source === 'ONLINE' && <span className="visit-type-pill online">Online</span>}
                   {q.department_name && <span className="visit-type-pill">{q.department_name}</span>}
                   {q.specialty_name && <span className="visit-type-pill">{q.specialty_name}</span>}
-                  <span className={statusClass(q.visit_status)}>{q.visit_status || 'WAITING'}</span>
+                  <span className={statusClass(q.visit_status)}>{statusLabel(q.visit_status)}</span>
                 </div>
               </button>
             ))}
@@ -1116,7 +1137,7 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
                   {q.department_name && <span className="visit-type-pill">{q.department_name}</span>}
                   {q.specialty_name && <span className="visit-type-pill">{q.specialty_name}</span>}
                   {!q.primary_doctor_id && <span className="visit-type-pill unassigned">Unassigned</span>}
-                  <span className={statusClass(q.visit_status)}>{q.visit_status || 'ON WARD'}</span>
+                  <span className={statusClass(q.visit_status)}>{statusLabel(q.visit_status, 'ON_WARD')}</span>
                 </div>
               </button>
             ))}

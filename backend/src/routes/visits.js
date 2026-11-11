@@ -186,6 +186,7 @@ router.get(
               u.full_name AS doctor_name,
               d.name AS department_name, s.name AS specialty_name,
               a.scheduled_at AS appointment_at, a.reason AS appointment_reason,
+              a.token_no, a.booking_source, a.booked_at,
               b.bed_number, w.name AS ward_name, w.type AS ward_type,
               CASE
                 WHEN e.encounter_type = 'IPD' THEN 'admitted'
@@ -230,13 +231,8 @@ router.get(
            WHEN e.encounter_type = 'EMERGENCY' AND ba.id IS NOT NULL THEN 1
            ELSE 0
          END,
-         CASE e.visit_status
-           WHEN 'IN_CONSULT' THEN 0
-           WHEN 'WAITING' THEN 1
-           WHEN 'COMPLETED' THEN 2
-           ELSE 3
-         END,
-         e.admitted_at ASC`,
+         -- Newest check-in / booking / admission first (client can re-sort)
+         COALESCE(e.admitted_at, a.booked_at) DESC NULLS LAST`,
       [req.tenantId, doctorFilter, req.query.department_id || null, req.query.specialty_id || null]
     );
     res.json(rows.rows);

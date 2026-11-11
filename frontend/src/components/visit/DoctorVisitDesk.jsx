@@ -40,6 +40,99 @@ function ageFromDob(dob) {
   return `${years}y`;
 }
 
+const QUEUE_SORT_KEY = 'indhms.doctorQueue.sort';
+const QUEUE_SORTS = [
+  { id: 'latest', label: 'Latest first' },
+  { id: 'oldest', label: 'Oldest first' },
+  { id: 'appointment', label: 'Appointment time' },
+  { id: 'token', label: 'Token number' },
+  { id: 'status', label: 'In consult first' },
+  { id: 'name', label: 'Name (A–Z)' },
+];
+
+function readStoredSort() {
+  try {
+    const v = window.localStorage.getItem(QUEUE_SORT_KEY);
+    return QUEUE_SORTS.some((o) => o.id === v) ? v : 'latest';
+  } catch {
+    return 'latest';
+  }
+}
+
+/** When the patient joined the queue: check-in / admission, else booking time. */
+function arrivalTs(q) {
+  const t = new Date(q.admitted_at || q.booked_at || 0).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
+function tsOrNull(v) {
+  if (!v) return null;
+  const t = new Date(v).getTime();
+  return Number.isNaN(t) ? null : t;
+}
+
+function isSameLocalDay(v, ref = new Date()) {
+  if (!v) return false;
+  const d = new Date(v);
+  return (
+    !Number.isNaN(d.getTime()) &&
+    d.getFullYear() === ref.getFullYear() &&
+    d.getMonth() === ref.getMonth() &&
+    d.getDate() === ref.getDate()
+  );
+}
+
+function isTodayEntry(q) {
+  return isSameLocalDay(q.admitted_at) || isSameLocalDay(q.appointment_at) || isSameLocalDay(q.booked_at);
+}
+
+function formatQueueTime(v) {
+  if (!v) return '';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  if (isSameLocalDay(d)) return `Today ${time}`;
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (isSameLocalDay(d, yesterday)) return `Yesterday ${time}`;
+  return `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${time}`;
+}
+
+const STATUS_RANK = { IN_CONSULT: 0, WAITING: 1 };
+
+function compareQueue(sortBy) {
+  const latest = (a, b) => arrivalTs(b) - arrivalTs(a);
+  const nullsLast = (x, y) => {
+    if (x == null && y == null) return 0;
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return x - y;
+  };
+  switch (sortBy) {
+    case 'oldest':
+      return (a, b) => arrivalTs(a) - arrivalTs(b);
+    case 'appointment':
+      return (a, b) =>
+        nullsLast(tsOrNull(a.appointment_at), tsOrNull(b.appointment_at)) ||
+        nullsLast(a.token_no ?? null, b.token_no ?? null) ||
+        latest(a, b);
+    case 'token':
+      return (a, b) =>
+        nullsLast(a.token_no ?? null, b.token_no ?? null) ||
+        nullsLast(tsOrNull(a.appointment_at), tsOrNull(b.appointment_at)) ||
+        latest(a, b);
+    case 'status':
+      return (a, b) =>
+        (STATUS_RANK[a.visit_status] ?? 2) - (STATUS_RANK[b.visit_status] ?? 2) || latest(a, b);
+    case 'name':
+      return (a, b) =>
+        String(a.full_name || '').localeCompare(String(b.full_name || ''), 'en', { sensitivity: 'base' }) ||
+        latest(a, b);
+    default:
+      return latest;
+  }
+}
+
 function statusClass(status) {
   if (status === 'IN_CONSULT') return 'visit-pill consult';
   if (status === 'COMPLETED') return 'visit-pill done';
@@ -53,7 +146,11 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [specialtyFilter, setSpecialtyFilter] = useState('');
   const [selectedId, setSelectedId] = useState('');
-  const [queueFilter, setQueueFilter] = useState('all'); // all | opd | admitted
+  const [queueFilter, setQueueFilter] = useState('all'); // all | today | opd | admitted
+  const [queueSearch, setQueueSearch] = useState('');
+  const [queueStatus, setQueueStatus] = useState(''); // '' | WAITING | IN_CONSULT | UNASSIGNED
+  const [queueSort, setQueueSort] = useState(readStoredSort);
+  const [queueUpdatedAt, setQueueUpdatedAt] = useState(null);
   const [visit, setVisit] = useState(null);
   const [vitalsEnabled, setVitalsEnabled] = useState(true);
   const [vitals, setVitals] = useState(EMPTY_VITALS);
@@ -104,7 +201,7 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
     contact_phone: '',
   });
 
-  const loadQueue = useCallback(async () => {
+  const loadQueue = useCallback(async ({ silent = false } = {}) => {
     try {
       // Show all active OPD + admitted patients (not only "assigned to me")
       const params = new URLSearchParams();
@@ -112,8 +209,9 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
       if (specialtyFilter) params.set('specialty_id', specialtyFilter);
       const rows = await api(`/api/visits/queue${params.toString() ? `?${params.toString()}` : ''}`);
       setQueue(Array.isArray(rows) ? rows : []);
+      setQueueUpdatedAt(new Date());
     } catch (e) {
-      notify.error('Doctor queue unavailable', humanizeHospitalError(e));
+      if (!silent) notify.error('Doctor queue unavailable', humanizeHospitalError(e));
     }
   }, [notify, departmentFilter, specialtyFilter]);
 
@@ -323,11 +421,62 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
     () => queue.filter((q) => q.queue_group === 'admitted' || q.encounter_type === 'IPD'),
     [queue]
   );
+  const todayQueue = useMemo(() => queue.filter(isTodayEntry), [queue]);
+  const tabCounts = useMemo(
+    () => ({
+      all: queue.length,
+      today: todayQueue.length,
+      opd: opdQueue.length,
+      admitted: admittedQueue.length,
+    }),
+    [queue, todayQueue, opdQueue, admittedQueue]
+  );
   const visibleQueue = useMemo(() => {
-    if (queueFilter === 'opd') return opdQueue;
-    if (queueFilter === 'admitted') return admittedQueue;
-    return queue;
-  }, [queueFilter, opdQueue, admittedQueue, queue]);
+    let rows =
+      queueFilter === 'opd'
+        ? opdQueue
+        : queueFilter === 'admitted'
+          ? admittedQueue
+          : queueFilter === 'today'
+            ? todayQueue
+            : queue;
+    if (queueStatus === 'UNASSIGNED') rows = rows.filter((q) => !q.primary_doctor_id);
+    else if (queueStatus) rows = rows.filter((q) => (q.visit_status || 'WAITING') === queueStatus);
+    const needle = queueSearch.trim().toLowerCase();
+    if (needle) {
+      rows = rows.filter((q) =>
+        [q.full_name, q.uhid, q.phone_number, q.token_no != null ? `#${q.token_no}` : '', q.bed_number]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(needle))
+      );
+    }
+    return [...rows].sort(compareQueue(queueSort));
+  }, [queueFilter, queueStatus, queueSearch, queueSort, opdQueue, admittedQueue, todayQueue, queue]);
+  const visibleOpd = useMemo(
+    () => visibleQueue.filter((q) => (q.queue_group || 'opd') === 'opd'),
+    [visibleQueue]
+  );
+  const visibleAdmitted = useMemo(
+    () => visibleQueue.filter((q) => q.queue_group === 'admitted' || q.encounter_type === 'IPD'),
+    [visibleQueue]
+  );
+  const queueRefined = Boolean(queueSearch.trim() || queueStatus);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(QUEUE_SORT_KEY, queueSort);
+    } catch {
+      /* storage unavailable — sort just won't persist */
+    }
+  }, [queueSort]);
+
+  // Keep the queue fresh so new check-ins / bookings surface without a manual reload.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadQueue({ silent: true });
+    }, 30000);
+    return () => window.clearInterval(id);
+  }, [loadQueue]);
   const waitingCount = useMemo(
     () => opdQueue.filter((q) => q.visit_status === 'WAITING').length,
     [opdQueue]
@@ -765,76 +914,159 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
               <span className="badge warning">{admittedQueue.length} admitted</span>
             )}
           </div>
-          <div className="visit-queue-filters">
+          <div className="visit-queue-filters visit-queue-tabs" role="tablist" aria-label="Patient list">
             {[
               { id: 'all', label: 'All' },
+              { id: 'today', label: 'Today' },
               { id: 'opd', label: 'OPD' },
               { id: 'admitted', label: 'Admitted' },
             ].map((f) => (
               <button
                 key={f.id}
                 type="button"
+                role="tab"
+                aria-selected={queueFilter === f.id}
                 className={`visit-filter-btn ${queueFilter === f.id ? 'on' : ''}`}
                 onClick={() => setQueueFilter(f.id)}
               >
                 {f.label}
+                <span className="visit-filter-count">{tabCounts[f.id]}</span>
               </button>
             ))}
           </div>
-          <div className="visit-queue-filters" style={{ gap: 8, marginTop: 8 }}>
-            <select className="form-select" value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
-              <option value="">All departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-            <select className="form-select" value={specialtyFilter} onChange={(e) => setSpecialtyFilter(e.target.value)}>
-              <option value="">All specialties</option>
-              {specialties.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+          <div className="visit-queue-tools">
+            <input
+              type="search"
+              className="form-input visit-queue-search"
+              placeholder="Search name, UHID, phone, token"
+              value={queueSearch}
+              onChange={(e) => setQueueSearch(e.target.value)}
+              aria-label="Search patients"
+            />
+            <div className="visit-queue-tool-row">
+              <label className="visit-queue-tool">
+                <span>Sort</span>
+                <select className="form-select" value={queueSort} onChange={(e) => setQueueSort(e.target.value)}>
+                  {QUEUE_SORTS.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="visit-queue-tool">
+                <span>Status</span>
+                <select className="form-select" value={queueStatus} onChange={(e) => setQueueStatus(e.target.value)}>
+                  <option value="">All statuses</option>
+                  <option value="WAITING">Waiting</option>
+                  <option value="IN_CONSULT">In consult</option>
+                  <option value="UNASSIGNED">No doctor assigned</option>
+                </select>
+              </label>
+            </div>
+            <div className="visit-queue-tool-row">
+              <label className="visit-queue-tool">
+                <span>Department</span>
+                <select className="form-select" value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
+                  <option value="">All departments</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="visit-queue-tool">
+                <span>Specialty</span>
+                <select className="form-select" value={specialtyFilter} onChange={(e) => setSpecialtyFilter(e.target.value)}>
+                  <option value="">All specialties</option>
+                  {specialties.map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="visit-queue-status-line">
+              <span>
+                Showing {visibleQueue.length} of {queue.length}
+                {queueUpdatedAt &&
+                  ` · updated ${queueUpdatedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`}
+              </span>
+              <span className="visit-queue-actions">
+                {(queueRefined || departmentFilter || specialtyFilter) && (
+                  <button
+                    type="button"
+                    className="visit-link-btn"
+                    onClick={() => {
+                      setQueueSearch('');
+                      setQueueStatus('');
+                      setDepartmentFilter('');
+                      setSpecialtyFilter('');
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+                <button type="button" className="visit-link-btn" onClick={() => loadQueue()}>
+                  Refresh
+                </button>
+              </span>
+            </div>
           </div>
           <div className="visit-queue-list">
             {visibleQueue.length === 0 && (
               <div className="visit-empty">
-                {queueFilter === 'admitted'
-                  ? 'No admitted patients assigned. Admit from Front Desk or ask admin to assign you as primary doctor.'
-                  : queueFilter === 'opd'
-                    ? 'No OPD patients waiting. Check-in from Front Desk.'
-                    : 'No patients in queue. OPD check-ins and IPD admissions appear here.'}
+                {queueRefined || departmentFilter || specialtyFilter
+                  ? 'No patients match these filters.'
+                  : queueFilter === 'admitted'
+                    ? 'No admitted patients assigned. Admit from Front Desk or ask admin to assign you as primary doctor.'
+                    : queueFilter === 'opd'
+                      ? 'No OPD patients waiting. Check-in from Front Desk.'
+                      : queueFilter === 'today'
+                        ? 'No check-ins, appointments or admissions today yet.'
+                        : 'No patients in queue. OPD check-ins and IPD admissions appear here.'}
               </div>
             )}
-            {queueFilter === 'all' && opdQueue.length > 0 && (
-              <div className="visit-queue-section-label">Today&apos;s OPD / Emergency</div>
+            {queueFilter !== 'admitted' && visibleOpd.length > 0 && (
+              <div className="visit-queue-section-label">
+                {queueFilter === 'today' ? 'Today’s OPD / Emergency' : 'OPD / Emergency'} ({visibleOpd.length})
+              </div>
             )}
-            {(queueFilter === 'all' ? opdQueue : queueFilter === 'opd' ? opdQueue : []).map((q) => (
+            {(queueFilter === 'admitted' ? [] : visibleOpd).map((q) => (
               <button
                 key={q.id}
                 type="button"
                 className={`visit-queue-item ${selectedId === q.id ? 'active' : ''}`}
                 onClick={() => setSelectedId(q.id)}
               >
-                <div className="visit-queue-name">{q.full_name}</div>
+                <div className="visit-queue-row">
+                  <div className="visit-queue-name">{q.full_name}</div>
+                  {q.token_no != null && <span className="visit-token">#{q.token_no}</span>}
+                </div>
                 <div className="visit-queue-meta">
                   {q.uhid} · {ageFromDob(q.date_of_birth)} · {q.gender}
                 </div>
+                <div className="visit-queue-time">
+                  {q.appointment_at ? `Appt ${formatQueueTime(q.appointment_at)}` : `Checked in ${formatQueueTime(q.admitted_at)}`}
+                  {q.appointment_at && q.admitted_at && ` · In ${formatQueueTime(q.admitted_at).replace(/^Today /, '')}`}
+                </div>
                 <div className="visit-queue-tags">
                   <span className="visit-type-pill opd">{q.encounter_type}</span>
+                  {q.booking_source === 'ONLINE' && <span className="visit-type-pill online">Online</span>}
                   {q.department_name && <span className="visit-type-pill">{q.department_name}</span>}
                   {q.specialty_name && <span className="visit-type-pill">{q.specialty_name}</span>}
                   <span className={statusClass(q.visit_status)}>{q.visit_status || 'WAITING'}</span>
                 </div>
               </button>
             ))}
-            {(queueFilter === 'all' || queueFilter === 'admitted') && admittedQueue.length > 0 && (
-              <div className="visit-queue-section-label">Admitted / assigned</div>
+            {queueFilter !== 'opd' && visibleAdmitted.length > 0 && (
+              <div className="visit-queue-section-label">
+                {queueFilter === 'today' ? 'Admitted today' : 'Admitted / assigned'} ({visibleAdmitted.length})
+              </div>
             )}
-            {(queueFilter === 'all' || queueFilter === 'admitted' ? admittedQueue : []).map((q) => (
+            {(queueFilter === 'opd' ? [] : visibleAdmitted).map((q) => (
               <button
                 key={q.id}
                 type="button"
@@ -849,6 +1081,7 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
                   {[q.ward_name, q.bed_number].filter(Boolean).join(' · ') || 'Ward bed'}
                   {q.doctor_name ? ` · Dr ${q.doctor_name}` : ' · Unassigned'}
                 </div>
+                {q.admitted_at && <div className="visit-queue-time">Admitted {formatQueueTime(q.admitted_at)}</div>}
                 <div className="visit-queue-tags">
                   <span className="visit-type-pill ipd">{q.encounter_type}</span>
                   {q.department_name && <span className="visit-type-pill">{q.department_name}</span>}

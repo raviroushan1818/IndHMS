@@ -752,3 +752,136 @@
   }
 }
 
+
+/* ── Doctor queue: tabs, search, sort & filters ─────────────────────────── */
+.visit-queue-tabs {
+  flex-wrap: wrap;
+}
+
+.visit-queue-tabs .visit-filter-btn {
+  min-width: calc(50% - 4px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+@media (min-width: 1400px) {
+  .visit-queue-tabs .visit-filter-btn {
+    min-width: 0;
+  }
+}
+
+.visit-filter-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  line-height: 16px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+
+.visit-filter-btn.on .visit-filter-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.visit-queue-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.visit-queue-search {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.visit-queue-tool-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.visit-queue-tool {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.visit-queue-tool > span {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.visit-queue-tool .form-select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.visit-queue-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.visit-queue-actions {
+  display: inline-flex;
+  gap: 10px;
+}
+
+.visit-link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.visit-link-btn:hover {
+  text-decoration: underline;
+}
+
+.visit-queue-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.visit-token {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--primary-light);
+  color: var(--primary);
+  border: 1px solid var(--primary);
+}
+
+.visit-queue-time {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.visit-type-pill.online {
+  border-color: var(--success, #059669);
+  color: var(--success, #059669);
+}

@@ -151,6 +151,7 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
   const [queueStatus, setQueueStatus] = useState(''); // '' | WAITING | IN_CONSULT | UNASSIGNED
   const [queueSort, setQueueSort] = useState(readStoredSort);
   const [queueUpdatedAt, setQueueUpdatedAt] = useState(null);
+  const [queueFiltersOpen, setQueueFiltersOpen] = useState(false);
   const [visit, setVisit] = useState(null);
   const [vitalsEnabled, setVitalsEnabled] = useState(true);
   const [vitals, setVitals] = useState(EMPTY_VITALS);
@@ -461,6 +462,7 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
     [visibleQueue]
   );
   const queueRefined = Boolean(queueSearch.trim() || queueStatus);
+  const activeFilterCount = [queueStatus, departmentFilter, specialtyFilter].filter(Boolean).length;
 
   useEffect(() => {
     try {
@@ -914,85 +916,112 @@ export function DoctorVisitDesk({ notify, beds = [], onVisitCompleted, onDataCha
               <span className="badge warning">{admittedQueue.length} admitted</span>
             )}
           </div>
-          <div className="visit-queue-filters visit-queue-tabs" role="tablist" aria-label="Patient list">
-            {[
-              { id: 'all', label: 'All' },
-              { id: 'today', label: 'Today' },
-              { id: 'opd', label: 'OPD' },
-              { id: 'admitted', label: 'Admitted' },
-            ].map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                role="tab"
-                aria-selected={queueFilter === f.id}
-                className={`visit-filter-btn ${queueFilter === f.id ? 'on' : ''}`}
-                onClick={() => setQueueFilter(f.id)}
+          <div className="visit-queue-controls">
+            <div className="visit-queue-tabs" role="tablist" aria-label="Patient list">
+              {[
+                { id: 'all', label: 'All' },
+                { id: 'today', label: 'Today' },
+                { id: 'opd', label: 'OPD' },
+                { id: 'admitted', label: 'Admitted' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={queueFilter === f.id}
+                  className={`visit-queue-tab ${queueFilter === f.id ? 'on' : ''}`}
+                  onClick={() => setQueueFilter(f.id)}
+                >
+                  <span className="visit-queue-tab-count">{tabCounts[f.id]}</span>
+                  <span className="visit-queue-tab-label">{f.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="visit-queue-search-wrap">
+              <svg className="visit-queue-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
+                <path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              <input
+                type="search"
+                className="visit-queue-search"
+                placeholder="Search name, UHID, phone, token"
+                value={queueSearch}
+                onChange={(e) => setQueueSearch(e.target.value)}
+                aria-label="Search patients"
+              />
+            </div>
+
+            <div className="visit-queue-toolbar">
+              <select
+                className="visit-queue-select"
+                value={queueSort}
+                onChange={(e) => setQueueSort(e.target.value)}
+                aria-label="Sort patients"
+                title="Sort patients"
               >
-                {f.label}
-                <span className="visit-filter-count">{tabCounts[f.id]}</span>
+                {QUEUE_SORTS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className={`visit-queue-filter-toggle ${queueFiltersOpen || activeFilterCount ? 'on' : ''}`}
+                onClick={() => setQueueFiltersOpen((v) => !v)}
+                aria-expanded={queueFiltersOpen}
+              >
+                Filters
+                {activeFilterCount > 0 && <span className="visit-queue-filter-badge">{activeFilterCount}</span>}
+                <span className={`visit-queue-chevron ${queueFiltersOpen ? 'open' : ''}`} aria-hidden="true">
+                  ▾
+                </span>
               </button>
-            ))}
-          </div>
-          <div className="visit-queue-tools">
-            <input
-              type="search"
-              className="form-input visit-queue-search"
-              placeholder="Search name, UHID, phone, token"
-              value={queueSearch}
-              onChange={(e) => setQueueSearch(e.target.value)}
-              aria-label="Search patients"
-            />
-            <div className="visit-queue-tool-row">
-              <label className="visit-queue-tool">
-                <span>Sort</span>
-                <select className="form-select" value={queueSort} onChange={(e) => setQueueSort(e.target.value)}>
-                  {QUEUE_SORTS.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="visit-queue-tool">
-                <span>Status</span>
-                <select className="form-select" value={queueStatus} onChange={(e) => setQueueStatus(e.target.value)}>
-                  <option value="">All statuses</option>
-                  <option value="WAITING">Waiting</option>
-                  <option value="IN_CONSULT">In consult</option>
-                  <option value="UNASSIGNED">No doctor assigned</option>
-                </select>
-              </label>
             </div>
-            <div className="visit-queue-tool-row">
-              <label className="visit-queue-tool">
-                <span>Department</span>
-                <select className="form-select" value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
-                  <option value="">All departments</option>
-                  {departments.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="visit-queue-tool">
-                <span>Specialty</span>
-                <select className="form-select" value={specialtyFilter} onChange={(e) => setSpecialtyFilter(e.target.value)}>
-                  <option value="">All specialties</option>
-                  {specialties.map((sp) => (
-                    <option key={sp.id} value={sp.id}>
-                      {sp.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+
+            {queueFiltersOpen && (
+              <div className="visit-queue-filter-panel">
+                <label className="visit-queue-field">
+                  <span>Status</span>
+                  <select className="visit-queue-select" value={queueStatus} onChange={(e) => setQueueStatus(e.target.value)}>
+                    <option value="">All statuses</option>
+                    <option value="WAITING">Waiting</option>
+                    <option value="IN_CONSULT">In consult</option>
+                    <option value="UNASSIGNED">No doctor assigned</option>
+                  </select>
+                </label>
+                <label className="visit-queue-field">
+                  <span>Department</span>
+                  <select className="visit-queue-select" value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
+                    <option value="">All departments</option>
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="visit-queue-field">
+                  <span>Specialty</span>
+                  <select className="visit-queue-select" value={specialtyFilter} onChange={(e) => setSpecialtyFilter(e.target.value)}>
+                    <option value="">All specialties</option>
+                    {specialties.map((sp) => (
+                      <option key={sp.id} value={sp.id}>
+                        {sp.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+
             <div className="visit-queue-status-line">
               <span>
-                Showing {visibleQueue.length} of {queue.length}
+                {visibleQueue.length} of {queue.length} patients
                 {queueUpdatedAt &&
-                  ` · updated ${queueUpdatedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`}
+                  ` · ${queueUpdatedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`}
               </span>
               <span className="visit-queue-actions">
                 {(queueRefined || departmentFilter || specialtyFilter) && (

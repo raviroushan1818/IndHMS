@@ -18,7 +18,7 @@ import { LabDeskPanel } from '../../components/visit/LabDeskPanel';
 import { NurseVitalsPanel } from '../../components/visit/NurseVitalsPanel';
 import { WardBedPanel } from '../../components/visit/WardBedPanel';
 import { BillingWorkspacePanel } from '../../components/visit/BillingWorkspacePanel';
-import { StorePanel } from '../../components/visit/StorePanel';
+import { StorePanel } from '../../components/store/StorePanel';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import {
   allowedTabsForRoles,
@@ -757,7 +757,7 @@ export function ClinicalWorkspace({ initialTab }) {
         )}
       
         {activeTab === 'ot' && <OtModule notify={notify} isAdmin={roles.includes('hospital_admin') || Boolean(user?.is_superadmin)} />}
-        {activeTab === 'store' && <StorePanel notify={notify} />}
+        {activeTab === 'store' && <StorePanel notify={notify} roles={roles} />}
 
       </main>
     </div>

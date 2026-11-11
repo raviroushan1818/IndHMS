@@ -73,7 +73,16 @@ function extractJson(text) {
  * @param {boolean} [p.json]
  * @param {{mime:string,data:Buffer}} [p.audio]
  */
-async function generate({ prompt, json = true, audio = null, temperature = 0.2, maxTokens = 2048, ctx = {} }) {
+async function generate({
+  prompt,
+  json = true,
+  audio = null,
+  file = null,
+  preamble = SAFETY_PREAMBLE,
+  temperature = 0.2,
+  maxTokens = 2048,
+  ctx = {},
+}) {
   if (!aiEnabled()) {
     const err = new Error('AI is not configured on this server (GEMINI_API_KEY missing).');
     err.status = 503;
@@ -85,8 +94,9 @@ async function generate({ prompt, json = true, audio = null, temperature = 0.2, 
     throw err;
   }
   const model = config.gemini.model || 'gemini-flash-latest';
-  const parts = [{ text: `${SAFETY_PREAMBLE}\n\n${prompt}` }];
+  const parts = [{ text: preamble ? `${preamble}\n\n${prompt}` : prompt }];
   if (audio?.data) parts.push({ inline_data: { mime_type: audio.mime, data: audio.data.toString('base64') } });
+  if (file?.data) parts.push({ inline_data: { mime_type: file.mime, data: file.data.toString('base64') } });
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.gemini.apiKey)}`;
   const started = Date.now();
   let status = 'OK';
@@ -103,7 +113,7 @@ async function generate({ prompt, json = true, audio = null, temperature = 0.2, 
           ...(json ? { responseMimeType: 'application/json' } : {}),
         },
       }),
-      signal: AbortSignal.timeout(audio ? 120000 : 45000),
+      signal: AbortSignal.timeout(audio || file ? 120000 : 45000),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

@@ -137,10 +137,11 @@ const SECTIONS = [
     title: '7. Hospital Store',
     body: (
       <ol>
-        <li>Open <strong>Hospital Store</strong> under Ancillary modules.</li>
-        <li>Review stock by location and watch low-stock alerts.</li>
-        <li>Use <strong>Issue to patient</strong> for bedside consumables and linen linked to encounter billing.</li>
-        <li>Use <strong>Quick GRN</strong> to receive stock into Central, Pharmacy, or Linen locations.</li>
+        <li>Open <strong>Hospital Store</strong> under Ancillary modules and pick a location (or All locations). The tiles show stock value, low / out of stock, expiring and expired batches, and pending requisitions — click a tile to drill in.</li>
+        <li><strong>Receive (GRN)</strong>: tap <em>Take photo</em> or <em>Upload</em> to scan the supplier bill — vendor, invoice, items, batch, expiry, rates and GST are filled in. Review every line (map unmatched lines or create new items), then <em>Receive stock</em>. You can also scan item barcodes to add lines. Duplicate invoices and expired batches are blocked.</li>
+        <li><strong>Issue</strong>: find the patient by name, UHID, phone or bed, scan or search items, and issue. Stock leaves earliest-expiry first, expired batches are never issued, and chargeable items post to the bill.</li>
+        <li><strong>Transfer</strong> moves stock between stores (batch and expiry travel with it). <strong>Requisitions</strong> from wards are approved and issued here.</li>
+        <li><strong>Expiry</strong> lists expired and soon-to-expire batches; admins can write off expired stock. <strong>Items &amp; vendors</strong> holds barcodes, HSN/GST, MRP, patient price and reorder levels. <strong>Ledger</strong> is the full audit trail — every list exports to CSV.</li>
       </ol>
     ),
   },

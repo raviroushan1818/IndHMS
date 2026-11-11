@@ -159,11 +159,15 @@ Mark beds vacant only after housekeeping is complete.
 
 ### 5.5 Hospital Store
 
-1. Open **Hospital Store** from Ancillary modules.  
-2. Select the stock location (Central, Pharmacy, Linen, or ward pantry).  
-3. Use **Issue to patient** for bedside supplies (bandage, bed sheet, swab, etc.) linked to encounter billing.  
-4. Use **Quick GRN** to receive inventory from vendors and increase on-hand stock.  
-5. Monitor low-stock alerts and create requisitions from Bed Board when ward stock is not available.
+1. Open **Hospital Store** from Ancillary modules and select the stock location (Central, Pharmacy, Linen, a ward pantry, or All locations). Summary tiles show stock value, low / out-of-stock items, expiring and expired batches, and pending requisitions.  
+2. **Receive (GRN)** — scan the supplier bill (photo or PDF) to prefill vendor, invoice, items, batch, expiry, rates and GST, or scan item barcodes / add lines by hand. Review, then **Receive stock**. Duplicate invoices and already-expired batches are rejected; the original bill is archived with the GRN. Bill scanning needs the Gemini AI service to be active.  
+3. **Issue** — search the patient (name, UHID, phone, bed), scan or search items, and issue. Stock is taken earliest-expiry first and expired batches are never issued; chargeable items sync to the encounter bill.  
+4. **Transfer** — move stock between locations; batch numbers and expiry move with it.  
+5. **Requisitions** — approve and issue requisitions raised from Bed Board.  
+6. **Expiry** — expired and soon-to-expire batches (30–365 days); hospital admins can write off expired stock.  
+7. **Items & vendors** — maintain barcodes, HSN, GST, MRP, patient price, reorder and max levels, and supplier details.  
+8. **Ledger** — complete movement history with filters; every list exports to CSV.  
+9. USB / Bluetooth barcode scanners work in any scan box; the **Camera** button scans EAN, Code-128, GS1 DataMatrix and QR codes.
 
 ### 5.6 Billing and discharge
 

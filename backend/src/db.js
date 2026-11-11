@@ -1359,6 +1359,88 @@ const migrateQuery = `
     created_at TIMESTAMPTZ DEFAULT now()
   );
 
+  -- ── Hospital Store v2: barcodes, pricing, batches/expiry, vendors, GRN documents ──
+  ALTER TABLE store_items ADD COLUMN IF NOT EXISTS barcode VARCHAR(120);
+  ALTER TABLE store_items ADD COLUMN IF NOT EXISTS hsn_code VARCHAR(20);
+  ALTER TABLE store_items ADD COLUMN IF NOT EXISTS gst_rate NUMERIC(5, 2) NOT NULL DEFAULT 0;
+  ALTER TABLE store_items ADD COLUMN IF NOT EXISTS manufacturer VARCHAR(160);
+  ALTER TABLE store_items ADD COLUMN IF NOT EXISTS mrp NUMERIC(12, 2);
+  ALTER TABLE store_items ADD COLUMN IF NOT EXISTS last_purchase_rate NUMERIC(12, 2);
+  ALTER TABLE store_items ADD COLUMN IF NOT EXISTS max_level NUMERIC(12, 2);
+
+  ALTER TABLE store_transactions ADD COLUMN IF NOT EXISTS batch_no VARCHAR(255);
+  ALTER TABLE store_transactions ADD COLUMN IF NOT EXISTS unit_cost NUMERIC(12, 2);
+
+  CREATE TABLE IF NOT EXISTS store_vendors (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    gstin VARCHAR(20),
+    phone VARCHAR(30),
+    email VARCHAR(160),
+    address TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS store_grns (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    grn_no VARCHAR(40) NOT NULL,
+    location_id UUID NOT NULL REFERENCES store_locations(id) ON DELETE RESTRICT,
+    vendor_id UUID REFERENCES store_vendors(id) ON DELETE SET NULL,
+    vendor_name VARCHAR(255),
+    invoice_no VARCHAR(80),
+    invoice_date DATE,
+    subtotal NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    discount_total NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    tax_total NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    round_off NUMERIC(10, 2) NOT NULL DEFAULT 0,
+    grand_total NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    source VARCHAR(20) NOT NULL DEFAULT 'MANUAL',
+    bill_file_path TEXT,
+    bill_file_mime VARCHAR(80),
+    notes TEXT,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (tenant_id, grn_no)
+  );
+
+  CREATE TABLE IF NOT EXISTS store_grn_lines (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    grn_id UUID NOT NULL REFERENCES store_grns(id) ON DELETE CASCADE,
+    store_item_id UUID NOT NULL REFERENCES store_items(id) ON DELETE RESTRICT,
+    batch_no VARCHAR(80),
+    expiry_date DATE,
+    qty NUMERIC(14, 3) NOT NULL,
+    free_qty NUMERIC(14, 3) NOT NULL DEFAULT 0,
+    rate NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    mrp NUMERIC(12, 2),
+    discount_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
+    gst_rate NUMERIC(5, 2) NOT NULL DEFAULT 0,
+    taxable_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    tax_amount NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    line_total NUMERIC(14, 2) NOT NULL DEFAULT 0,
+    txn_id UUID
+  );
+
+  CREATE TABLE IF NOT EXISTS store_batches (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    location_id UUID NOT NULL REFERENCES store_locations(id) ON DELETE CASCADE,
+    store_item_id UUID NOT NULL REFERENCES store_items(id) ON DELETE CASCADE,
+    batch_no VARCHAR(80) NOT NULL,
+    expiry_date DATE,
+    qty_on_hand NUMERIC(14, 3) NOT NULL DEFAULT 0,
+    purchase_rate NUMERIC(12, 2),
+    mrp NUMERIC(12, 2),
+    grn_id UUID REFERENCES store_grns(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (tenant_id, location_id, store_item_id, batch_no)
+  );
+
 `;
 
 const indexQuery = `
@@ -1419,6 +1501,13 @@ const indexQuery = `
   CREATE INDEX IF NOT EXISTS idx_online_req_tenant_status ON online_booking_requests(tenant_id, status, scheduled_at);
   CREATE INDEX IF NOT EXISTS idx_outbox_due ON message_outbox(status, send_after) WHERE status = 'QUEUED';
   CREATE INDEX IF NOT EXISTS idx_outbox_tenant_created ON message_outbox(tenant_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_store_items_barcode ON store_items(tenant_id, lower(barcode)) WHERE barcode IS NOT NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS uq_store_vendors_name ON store_vendors(tenant_id, lower(name));
+  CREATE INDEX IF NOT EXISTS idx_store_grns_tenant_time ON store_grns(tenant_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_store_grn_lines_grn ON store_grn_lines(grn_id);
+  CREATE INDEX IF NOT EXISTS idx_store_batches_fefo ON store_batches(tenant_id, location_id, store_item_id, expiry_date);
+  CREATE INDEX IF NOT EXISTS idx_store_batches_expiry ON store_batches(tenant_id, expiry_date) WHERE qty_on_hand > 0;
+  CREATE INDEX IF NOT EXISTS idx_store_txn_item_time ON store_transactions(tenant_id, store_item_id, created_at DESC);
   CREATE UNIQUE INDEX IF NOT EXISTS uq_outbox_dedupe ON message_outbox(tenant_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
 `;
 
